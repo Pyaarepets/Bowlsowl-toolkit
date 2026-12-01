@@ -262,3 +262,16 @@ tr.hl td { background: var(--green-50); }
 .stack > *, .grid > * { min-width: 0; }
 .guide { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .guide > div { border-bottom: 1px dashed var(--line); padding-bottom: 8px; }
+
+/* ---------- Keep controls above host badges (e.g. "Powered by Netlify") ---------- */
+:root { --host-overlay: 0px; }
+main { padding-bottom: calc(96px + var(--host-overlay)); }
+.modal-bg { padding-bottom: calc(40px + var(--host-overlay)); }
+.toast { bottom: calc(24px + env(safe-area-inset-bottom) + var(--host-overlay)); }
+@media (max-width: 760px) {
+  .nav { padding-bottom: calc(6px + env(safe-area-inset-bottom) + var(--host-overlay)); }
+  .has-host-overlay .nav { box-shadow: 0 -1px 0 var(--line); }
+  .modal-bg { padding-bottom: 0; }
+  .modal-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom) + var(--host-overlay)); position: sticky; bottom: 0; }
+  .toast { bottom: calc(80px + env(safe-area-inset-bottom) + var(--host-overlay)); }
+}

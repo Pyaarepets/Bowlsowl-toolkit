@@ -188,6 +188,31 @@ await mp.goto(URL + '#/ingredients');
 const overflow = await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 ok(!overflow, 'no horizontal page scroll on phone width');
 
+// Host badge (like "Powered by Netlify") pinned bottom-right must not cover the menu or Save buttons
+await mp.evaluate(() => {
+  const b = document.createElement('div');
+  b.id = 'fake-host-badge';
+  b.textContent = 'Powered by Netlify';
+  Object.assign(b.style, { position: 'fixed', right: '12px', bottom: '16px', height: '44px', width: '170px', background: '#0e1e25', color: '#fff', borderRadius: '22px', zIndex: '2147483647' });
+  document.body.appendChild(b);
+});
+await mp.waitForTimeout(400);
+const hit = (sel) => mp.evaluate((s) => {
+  const el = document.querySelector(s); const r = el.getBoundingClientRect();
+  const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!top && (el === top || el.contains(top));
+}, sel);
+for (const k of ['dashboard', 'ingredients', 'recipes', 'reports', 'settings']) ok(await hit(`.nav a[href="#/${k}"]`), `menu "${k}" is tappable above the host badge`);
+await mp.getByRole('button', { name: 'Add ingredient' }).click();
+await mp.getByPlaceholder('Rolled Oats').fill('Badge Test Oats');
+await mp.getByPlaceholder('Grains').fill('Grains');
+await mp.getByLabel('Purchase price').fill('250');
+await mp.getByLabel('Purchased quantity').fill('1');
+ok(await hit('.modal-foot .btn.primary'), 'Save button is tappable above the host badge');
+await mp.locator('.modal-foot .btn.primary').click({ trial: false });
+await mp.getByRole('heading', { name: 'Badge Test Oats' }).waitFor();
+ok(true, 'ingredient saved on phone with badge present');
+
 ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
 console.log('\nAll e2e checks passed.');
