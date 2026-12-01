@@ -16,8 +16,8 @@ export async function getSettings(): Promise<Settings> {
 
 export async function saveSettings(s: Partial<Settings>) {
   const cur = await getSettings();
-  await db.settings.put({ ...cur, ...s, id: 'app' });
-  await snapshotAllIfChanged('price-change');
+  await db.settings.put({ ...DEFAULT_SETTINGS, ...cur, ...s, id: 'app' });
+  if ('costingMethod' in s || 'wacWindow' in s) await snapshotAllIfChanged('price-change');
 }
 
 /* ---------------- Ingredients ---------------- */
@@ -304,7 +304,7 @@ export async function clearAll() {
 }
 
 /** Update pricing-only fields (no cost change, so no snapshot). */
-export async function updateRecipePricing(id: string, patch: Pick<Partial<Recipe>, 'sellingPrice' | 'targetMargin' | 'rounding'>) {
+export async function updateRecipePricing(id: string, patch: Pick<Partial<Recipe>, 'sellingPrice' | 'targetMargin' | 'rounding' | 'onMenu'>) {
   if (patch.sellingPrice !== undefined && !(Number(patch.sellingPrice) >= 0)) throw new ValidationError(['Selling price cannot be negative']);
   await db.recipes.update(id, { ...patch, updatedAt: Date.now() });
 }

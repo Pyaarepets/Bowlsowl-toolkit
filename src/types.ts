@@ -77,6 +77,10 @@ export interface Recipe {
   packaging: CostLine[];
   consumables: CostLine[];
   notes?: string;
+  /** Customer ordering: show this recipe on the public menu (uses sellingPrice). */
+  onMenu?: boolean;
+  /** Short description shown to customers. */
+  menuDescription?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -111,6 +115,11 @@ export interface Settings {
   /** Weighted average window: 0 = all purchases, N = last N purchases. */
   wacWindow: number;
   defaultRounding: RoundingMode;
+  /* ---- online ordering ---- */
+  businessName?: string;
+  upiId?: string;
+  acceptingOrders?: boolean;
+  menuMessage?: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -118,4 +127,8 @@ export const DEFAULT_SETTINGS: Settings = {
   costingMethod: 'wac',
   wacWindow: 0,
   defaultRounding: 'end9',
+  businessName: 'Bowl Sowl',
+  upiId: '9327382503@ybl',
+  acceptingOrders: true,
+  menuMessage: '',
 };

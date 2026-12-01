@@ -16,7 +16,7 @@ export default defineConfig({
         name: 'Bowl Sowl – Recipe Costing',
         short_name: 'Bowl Sowl',
         description: 'Ingredient prices, recipe costs and margins for Bowl Sowl. Healthy Bites ♥ Happy Souls.',
-        start_url: './#/dashboard',
+        start_url: './#/',
         scope: './',
         display: 'standalone',
         orientation: 'portrait',
@@ -29,6 +29,8 @@ export default defineConfig({
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
+          { name: 'Order food', url: './#/order', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Orders', url: './#/orders', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
           { name: 'New recipe', url: './#/recipes/new', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
           { name: 'Ingredients', url: './#/ingredients', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
         ],
@@ -36,10 +38,13 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
       },
     }),
   ],
+  server: { proxy: { '/api': 'http://localhost:8888' } }, // dev only: npm run dev + npx tsx scripts/local-server.ts
+  preview: { proxy: {} },
   test: {
     globals: true,
     environment: 'node',
