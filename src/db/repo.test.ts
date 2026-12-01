@@ -97,6 +97,30 @@ describe('repository', () => {
     expect(costRecipe(r, await loadCostContext()).totalCost.toString()).toBe('20.6');
   });
 
+  it('upgrades old multi-serving recipes in the database to per bowl', async () => {
+    const OLD = 'bowlsoul-v1-test';
+    const Dexie = (await import('dexie')).default;
+    const v1 = new Dexie(OLD);
+    v1.version(1).stores({ ingredients: 'id, name, category', purchases: 'id, ingredientId, purchaseDate, createdAt', recipes: 'id, productName, category', snapshots: 'id, recipeId, createdAt', settings: 'id' });
+    await v1.table('recipes').add({ id: 'r1', productName: 'Family Oats', category: 'Bowls', servings: '4', wastageType: 'percent', wastageValue: '0',
+      lines: [{ id: 'a', ingredientId: 'x', quantity: '160', unit: 'g' }, { id: 'b', ingredientId: 'y', quantity: '0.7', unit: 'l' }], packaging: [], consumables: [], createdAt: 0, updatedAt: 0 });
+    v1.close();
+    const v2 = new BowlSoulDB(OLD);
+    const r = (await v2.recipes.get('r1'))!;
+    expect(r.servings).toBe('1');
+    expect(r.lines.map((l) => l.quantity)).toEqual(['40', '0.175']);
+    v2.close();
+  });
+
+  it('saving a recipe always stores it per bowl', async () => {
+    const { oats } = await seed();
+    const id = await saveRecipe({ productName: 'Old style', category: 'Bowls', servings: '2', wastageType: 'percent', wastageValue: '0',
+      lines: [{ id: 'a', ingredientId: oats, quantity: '80', unit: 'g' }], packaging: [], consumables: [] });
+    const r = (await db.recipes.get(id))!;
+    expect(r.servings).toBe('1');
+    expect(r.lines[0].quantity).toBe('40');
+  });
+
   it('backup → wipe → restore round trip', async () => {
     await seed();
     const backup = JSON.parse(JSON.stringify(await exportBackup()));

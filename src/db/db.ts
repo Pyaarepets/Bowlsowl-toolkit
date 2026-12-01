@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { toPerBowl } from '../lib/costing';
 import type { CostSnapshot, Ingredient, PurchaseBatch, Recipe, Settings } from '../types';
 
 export class BowlSoulDB extends Dexie {
@@ -17,6 +18,12 @@ export class BowlSoulDB extends Dexie {
       snapshots: 'id, recipeId, createdAt',
       settings: 'id',
     });
+    // v2: every recipe is per bowl – convert multi-serving recipes.
+    this.version(2).upgrade((tx) =>
+      tx.table('recipes').toCollection().modify((r: Recipe) => {
+        Object.assign(r, toPerBowl(r));
+      }),
+    );
   }
 }
 

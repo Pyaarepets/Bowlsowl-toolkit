@@ -1,6 +1,6 @@
 import { Decimal } from './decimal';
 import {
-  batchUnitCost, changePct, costRecipe, ingredientUnitCost, marginTable, profit, roundPrice, suggestedPrice, validateBatch,
+  batchUnitCost, changePct, costRecipe, toPerBowl, ingredientUnitCost, marginTable, profit, roundPrice, suggestedPrice, validateBatch,
 } from './costing';
 import type { Ingredient, PurchaseBatch, Recipe } from '../types';
 import { buildCostContext } from '../db/repo';
@@ -149,6 +149,15 @@ describe('multi-ingredient recipe costing (Classic PB Overnight Oats)', () => {
     expect(c.foodCost.eq(ingCost.mul('1.05'))).toBe(true);
     expect(c.totalCost.eq(ingCost.mul('1.05').add('10'))).toBe(true);
     expect(c.totalCost.toDecimalPlaces(2).toString()).toBe('60.22');
+  });
+
+  it('converts an old 4-serving recipe to per bowl with identical cost per bowl', () => {
+    const quad = recipe({ servings: '4', lines: lines.map((l) => ({ ...l, quantity: String(Number(l.quantity) * 4) })) });
+    const bowl = toPerBowl(quad);
+    expect(bowl.servings).toBe('1');
+    expect(bowl.lines.map((l) => l.quantity)).toEqual(lines.map((l) => l.quantity));
+    expect(costRecipe(bowl, ctx).totalCost.toDecimalPlaces(10).eq(costRecipe(quad, ctx).totalCost.toDecimalPlaces(10))).toBe(true);
+    expect(toPerBowl(recipe({ servings: '1', lines })).lines).toEqual(lines);
   });
 
   it('wastage as a fixed amount', () => {

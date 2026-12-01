@@ -110,9 +110,9 @@ export default function SettingsPage({ data }: { data: AppData }) {
           <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
             <li>Cost per g/ml/piece = purchase price ÷ <b>usable</b> quantity (1 kg = 1000 g, 1 litre = 1000 ml).</li>
             <li>g and ml are never mixed unless you set a density on the ingredient.</li>
-            <li>Ingredient cost = cost per unit × recipe quantity; ÷ servings for per-serving cost.</li>
-            <li>Wastage = % of ingredient cost, or a fixed ₹ per serving.</li>
-            <li>Direct serving cost = ingredients + wastage + packaging + consumables. Rent, salaries, electricity are excluded.</li>
+            <li>Recipes are per bowl: ingredient cost = cost per g/ml/piece × quantity in one bowl.</li>
+            <li>Wastage = % of ingredient cost, or a fixed ₹ per bowl.</li>
+            <li>Direct cost per bowl = ingredients + wastage + packaging + consumables. Rent, salaries, electricity are excluded.</li>
             <li>Gross margin = (price − cost) ÷ price. Markup = (price − cost) ÷ cost – different numbers!</li>
             <li>Suggested price = cost ÷ (1 − target margin), rounded <b>up</b> to a price point.</li>
             <li>All maths uses exact decimal arithmetic; results are rounded only for display.</li>

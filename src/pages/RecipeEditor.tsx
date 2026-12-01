@@ -3,7 +3,7 @@ import type { AppData } from '../lib/useData';
 import { Icon } from '../components/Icon';
 import { Errors, Field, NumInput, Warnings } from '../components/ui';
 import { CostBreakdown, wastageLabel } from '../components/RecipeCost';
-import { costRecipe, profit, ROUNDING_LABEL, type LineResult } from '../lib/costing';
+import { costRecipe, profit, ROUNDING_LABEL, toPerBowl, type LineResult } from '../lib/costing';
 import { money, parseDec, pct, unitMoney } from '../lib/decimal';
 import { BASE_UNIT, UNITS, unitsFor } from '../lib/units';
 import { go } from '../lib/route';
@@ -108,7 +108,7 @@ function CostLines({ title, help, lines, results, onChange, data, presets }: {
 
 export default function RecipeEditor({ id, data }: { id?: string; data: AppData }) {
   const existing = id ? data.recipes.find((r) => r.id === id) : undefined;
-  const [d, setD] = useState<Draft>(() => (existing ? structuredClone(existing) : blank(data)));
+  const [d, setD] = useState<Draft>(() => (existing ? toPerBowl(structuredClone(existing)) : blank(data)));
   const [errors, setErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const cats = useMemo(() => Array.from(new Set(['Overnight Oats', 'Smoothie Bowls', 'Chia Pudding', 'Fruit Bowls', 'Beverages', ...data.recipes.map((r) => r.category)])).sort(), [data.recipes]);
@@ -170,11 +170,8 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
                 <datalist id="rcat">{cats.map((x) => <option key={x} value={x} />)}</datalist>
               </Field>
               <Field label="Recipe name / variant"><input value={d.variant ?? ''} onChange={(e) => set({ variant: e.target.value })} placeholder="Regular, Large, Vegan…" /></Field>
-              <Field label="Serving size"><input value={d.servingSize ?? ''} onChange={(e) => set({ servingSize: e.target.value })} placeholder="e.g. 320 g bowl" /></Field>
-              <Field label="Number of servings" required help="How many servings the ingredient quantities below make.">
-                <NumInput value={d.servings} onChange={(v) => set({ servings: v })} min={0} />
-              </Field>
-              <Field label="Selling price / serving" help="Net of GST">
+              <Field label="Bowl size"><input value={d.servingSize ?? ''} onChange={(e) => set({ servingSize: e.target.value })} placeholder="e.g. 320 g bowl" /></Field>
+              <Field label="Selling price per bowl" help="Net of GST">
                 <div className="input-prefix"><b>₹</b><NumInput value={d.sellingPrice ?? ''} onChange={(v) => set({ sellingPrice: v })} placeholder="99" /></div>
               </Field>
             </div>
@@ -183,7 +180,7 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
           <div className="card">
             <div className="card-head">
               <h2>Ingredients</h2>
-              <span className="small muted">Quantities for {d.servings || '?'} serving{d.servings === '1' ? '' : 's'}</span>
+              <span className="small muted">How much goes into ONE bowl (g / ml / pieces)</span>
             </div>
             <div className="lines ing-lines">
               {d.lines.map((l, i) => {
@@ -194,7 +191,7 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
                   <div className="line" key={l.id}>
                     <IngredientSelect value={l.ingredientId} ingredients={foodIngredients} placeholder="Choose ingredient…" onChange={(v) => { const ni = data.ctx.ingredients.get(v); updLine(i, { ingredientId: v, unit: ni ? BASE_UNIT[ni.dimension] : l.unit }); }} />
                     <div className="input-group">
-                      <NumInput value={l.quantity} onChange={(v) => updLine(i, { quantity: v })} placeholder="qty" aria-label="Recipe quantity" />
+                      <NumInput value={l.quantity} onChange={(v) => updLine(i, { quantity: v })} placeholder="per bowl" aria-label="Recipe quantity" />
                       <select value={units.includes(l.unit) ? l.unit : units[0]} onChange={(e) => updLine(i, { unit: e.target.value as Unit })} aria-label="Unit">
                         {units.map((u) => <option key={u} value={u}>{UNITS[u].label}</option>)}
                       </select>
@@ -215,13 +212,13 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
             </div>
           </div>
 
-          <CostLines title="Packaging" help="Per serving" lines={d.packaging} results={c.packaging} onChange={(packaging) => set({ packaging })} data={data} presets={PACKAGING_PRESETS} />
-          <CostLines title="Direct consumables" help="Per serving – gloves, cling film, napkins…" lines={d.consumables} results={c.consumables} onChange={(consumables) => set({ consumables })} data={data} />
+          <CostLines title="Packaging" help="Per bowl – bowl, lid, spoon, sticker…" lines={d.packaging} results={c.packaging} onChange={(packaging) => set({ packaging })} data={data} presets={PACKAGING_PRESETS} />
+          <CostLines title="Direct consumables" help="Per bowl – gloves, cling film, napkins…" lines={d.consumables} results={c.consumables} onChange={(consumables) => set({ consumables })} data={data} />
 
           <div className="card">
             <h2 style={{ marginBottom: 12 }}>Wastage & pricing defaults</h2>
             <div className="form-grid">
-              <Field group label="Wastage allowance" help={d.wastageType === 'percent' ? 'Percentage of ingredient cost per serving' : 'Fixed ₹ amount per serving'}>
+              <Field group label="Wastage allowance" help={d.wastageType === 'percent' ? 'Percentage of ingredient cost per bowl' : 'Fixed ₹ amount per bowl'}>
                 <div className="row" style={{ flexWrap: 'nowrap' }}>
                   <div className="seg">
                     <button type="button" className={d.wastageType === 'percent' ? 'on' : ''} onClick={() => set({ wastageType: 'percent' })}>%</button>

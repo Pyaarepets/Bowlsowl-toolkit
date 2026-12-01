@@ -21,8 +21,8 @@ Everything is saved in your browser's IndexedDB on this device, so there's no ac
 |---|---|
 | Ingredients & inventory | Name, category, supplier, measurement basis (g / ml / piece / packet), optional density. Each purchase records date, price, quantity, unit, **usable quantity** and expiry. Shows cost per g/ml/piece, per kg/litre and per 100 g. |
 | Purchase price updates | New purchases are added as separate batches and old prices are never overwritten. You can see the previous and new price, with ▲ red for an increase and ▼ green for a decrease, plus price history and a trend chart. |
-| Recipe builder | Product, category, variant, serving size, servings per batch, selling price. Ingredients come from saved inventory (quick-add dropdown) in any compatible unit. |
-| Product costing | Ingredients, wastage (% or ₹), packaging (bowl, lid, spoon, tissue, carry bag, sticker: linked to inventory or a manual cost), consumables, and the total direct cost per serving and for multiple servings. |
+| Recipe builder | Every recipe is **per bowl**. Pick each ingredient from saved inventory and type how many g/ml/pieces go into one bowl; the app prices it from what you paid. |
+| Product costing | Ingredients, wastage (% or ₹), packaging (bowl, lid, spoon, tissue, carry bag, sticker: linked to inventory or a manual cost), consumables, and the total direct cost per bowl and for multiple bowls. |
 | Pricing | Gross profit, gross margin, food cost % and markup (shown separately). Suggested prices for 40–65% margins, rounded **up** to ₹79/₹89/₹99… (or ₹5 / ₹10), with the actual margin after rounding. |
 | Dashboard | Totals, average/highest/lowest recipe cost, highest-cost ingredient, top margins, recent price changes, recipe search and filter. |
 | Reports | Printable recipe cost sheets. CSV export of inventory, recipe costing, purchase history and cost history. Recipe cost over time. |
@@ -33,7 +33,7 @@ Everything is saved in your browser's IndexedDB on this device, so there's no ac
 - g and ml are **never** converted without a density set on the ingredient. Piece and packet don't convert to anything.
 - Default method: **weighted average purchase cost** = Σ ₹ paid ÷ Σ usable qty across all purchases, or the last N purchases. You can switch to *latest purchase price* in Settings.
 - A missing price is never assumed. The recipe is marked *incomplete* and profit figures are hidden.
-- `Direct cost / serving = ingredients/servings + wastage + packaging + consumables`. Rent, salaries and electricity are excluded.
+- `Direct cost per bowl = ingredients (qty per bowl × cost per g/ml) + wastage + packaging + consumables`. Rent, salaries and electricity are excluded.
 - `Gross margin = (price − cost) ÷ price`. `Markup = (price − cost) ÷ cost`. `Suggested price = cost ÷ (1 − margin)`.
 - All maths uses `decimal.js` (40 significant digits) and is rounded only for display.
 - Recipes are always costed live. Each save and each price change records a **cost snapshot** for history.

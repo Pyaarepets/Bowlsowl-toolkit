@@ -330,3 +330,25 @@ export const ROUNDING_LABEL: Record<string, string> = {
   up5: 'Up to nearest ₹5',
   up10: 'Up to nearest ₹10',
 };
+
+/* ------------------------------------------------------------------ */
+/* Per-bowl normalisation                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Recipes are always entered per bowl (1 serving). Older recipes saved with
+ * N servings are converted by dividing ingredient quantities by N, which keeps
+ * the cost per bowl identical. Packaging/consumables were already per serving.
+ */
+export function toPerBowl<T extends Pick<Recipe, 'servings' | 'lines'>>(r: T): T {
+  const n = parseDec(r.servings);
+  if (!n || n.lte(0) || n.eq(1)) return { ...r, servings: '1' };
+  return {
+    ...r,
+    servings: '1',
+    lines: r.lines.map((l) => {
+      const q = parseDec(l.quantity);
+      return q ? { ...l, quantity: q.div(n).toDecimalPlaces(6).toString() } : l;
+    }),
+  };
+}

@@ -98,25 +98,25 @@ await page.locator('input[aria-label="Recipe quantity"]').last().fill('25');
 await page.getByRole('button', { name: '+ Bowl' }).click();
 await page.getByRole('button', { name: '%' }).click();
 await page.getByLabel('Wastage value').fill('10');
-await page.getByLabel('Number of servings').fill('2');
 await shot('recipe-editor');
 await page.getByRole('button', { name: 'Save recipe' }).first().click();
 await page.getByRole('heading', { name: 'Mini Oats Cup' }).waitFor();
-// oats: WAC (185+200)/2000 = 0.1925/g ×100 = 19.25 ; chia 0.72×25 = 18 → 37.25 / 2 = 18.625 ; +10% = 20.4875 ; bowl 6 → 26.4875
+// per bowl: oats WAC (185+200)/2000 = 0.1925/g ×100 = 19.25 ; chia 0.72×25 = 18 → 37.25 ; +10% = 40.975 ; bowl 6 → 46.975
+ok(!(await page.getByText('Number of servings').count()), 'no servings field – recipe is per bowl');
 const c = await page.locator('.metric.accent .value').innerText();
-ok(c.includes('26.49'), `new recipe cost/serving = ${c} (expected ₹26.49)`);
+ok(c.includes('46.98'), `new recipe cost/bowl = ${c} (expected ₹46.98)`);
 ok(await page.getByText('Suggested selling prices').isVisible(), 'margin table visible');
 
 // set selling price using a "Use" button and check actual margin
 await page.getByRole('row', { name: /^60%/ }).getByRole('button', { name: 'Use' }).click();
 await page.waitForTimeout(300);
 const price = await page.locator('.metric').nth(1).locator('.value').innerText();
-ok(price.includes('69'), `selling price set from 60% row: ${price}`);
+ok(price.includes('119'), `selling price set from 60% row: ${price} (46.975 ÷ 0.4 = 117.44 → ₹119)`);
 
 // --- Persistence after reload / restart
 await page.reload();
 await page.getByRole('heading', { name: 'Mini Oats Cup' }).waitFor();
-ok((await page.locator('.metric').nth(1).locator('.value').innerText()).includes('69'), 'data persists after reload');
+ok((await page.locator('.metric').nth(1).locator('.value').innerText()).includes('119'), 'data persists after reload');
 const page2 = await ctx.newPage();
 await page2.goto(URL + '#/recipes');
 await page2.getByText('Mini Oats Cup').waitFor({ timeout: 10000 });

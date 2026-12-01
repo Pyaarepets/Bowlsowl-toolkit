@@ -1,5 +1,5 @@
 import { db, uid } from './db';
-import { costRecipe, ingredientUnitCost, validateBatch, type CostContext, type UnitCostResult } from '../lib/costing';
+import { costRecipe, ingredientUnitCost, toPerBowl, validateBatch, type CostContext, type UnitCostResult } from '../lib/costing';
 import { DEFAULT_SETTINGS } from '../types';
 import type { CostSnapshot, Ingredient, PurchaseBatch, Recipe, Settings } from '../types';
 
@@ -156,8 +156,6 @@ export function validateRecipe(r: Partial<Recipe>): string[] {
   const e: string[] = [];
   if (!r.productName?.trim()) e.push('Product name is required');
   if (!r.category?.trim()) e.push('Product category is required');
-  const s = Number(r.servings);
-  if (!(s > 0)) e.push('Number of servings must be greater than zero');
   if (r.sellingPrice && !(Number(r.sellingPrice) >= 0)) e.push('Selling price cannot be negative');
   if (r.targetMargin && !(Number(r.targetMargin) >= 0 && Number(r.targetMargin) < 100)) e.push('Target margin must be between 0 and 99.99%');
   const wv = Number(r.wastageValue || 0);
@@ -176,7 +174,8 @@ export function validateRecipe(r: Partial<Recipe>): string[] {
   return e;
 }
 
-export async function saveRecipe(r: Omit<Recipe, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Promise<string> {
+export async function saveRecipe(input: Omit<Recipe, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Promise<string> {
+  const r = toPerBowl(input);
   const errors = validateRecipe(r);
   if (errors.length) throw new ValidationError(errors);
   const now = Date.now();
@@ -289,7 +288,7 @@ export async function importBackup(data: unknown) {
     await Promise.all([db.ingredients.clear(), db.purchases.clear(), db.recipes.clear(), db.snapshots.clear(), db.settings.clear()]);
     await db.ingredients.bulkAdd(b.ingredients);
     await db.purchases.bulkAdd(b.purchases);
-    await db.recipes.bulkAdd(b.recipes);
+    await db.recipes.bulkAdd(b.recipes.map((r) => toPerBowl(r)));
     await db.snapshots.bulkAdd(b.snapshots ?? []);
     if (b.settings?.length) await db.settings.bulkAdd(b.settings);
   });

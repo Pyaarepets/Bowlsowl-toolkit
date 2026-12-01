@@ -70,7 +70,7 @@ export default function RecipeDetail({ id, data }: { id: string; data: AppData }
     go('recipes');
   };
 
-  const qtyRows = Array.from(new Set([1, Number(c.servings.toString()), 10, 25, 50])).sort((a, b) => a - b);
+  const qtyRows = [1, 10, 25, 50];
   const cq = parseDec(customQty);
 
   return (
@@ -82,7 +82,7 @@ export default function RecipeDetail({ id, data }: { id: string; data: AppData }
         <div>
           <a href="#/recipes" className="small no-print"><Icon name="back" size={14} /> Recipes</a>
           <h1>{r.productName}</h1>
-          <div className="sub">{[r.category, r.variant, r.servingSize && `Serving: ${r.servingSize}`, `Batch yields ${r.servings} serving${r.servings === '1' ? '' : 's'}`].filter(Boolean).join(' · ')}</div>
+          <div className="sub">{[r.category, r.variant, r.servingSize && `Bowl: ${r.servingSize}`, 'Costed per bowl'].filter(Boolean).join(' · ')}</div>
         </div>
         <div className="actions no-print">
           <button className="btn danger" onClick={remove}><Icon name="trash" /></button>
@@ -96,13 +96,13 @@ export default function RecipeDetail({ id, data }: { id: string; data: AppData }
       <Warnings items={c.warnings} title="Cost is incomplete – profit figures are hidden until all costs are known" />
 
       <div className="metrics">
-        <Metric accent label="Direct cost / serving" value={money(c.totalCost)} hint={c.complete ? 'Ingredients + wastage + packaging + consumables' : 'Incomplete'} />
+        <Metric accent label="Direct cost / bowl" value={money(c.totalCost)} hint={c.complete ? 'Ingredients + wastage + packaging + consumables' : 'Incomplete'} />
         <Metric label="Selling price" value={savedPrice ? money(savedPrice) : '—'} hint="Net of GST" />
         {(() => {
           const sp0 = savedPrice && savedPrice.gt(0) && c.complete ? profit(savedPrice, c.totalCost, c.foodCost) : null;
           return (
             <>
-              <Metric label="Gross profit" value={sp0 ? money(sp0.grossProfit) : '—'} hint="per serving" />
+              <Metric label="Gross profit" value={sp0 ? money(sp0.grossProfit) : '—'} hint="per bowl" />
               <Metric label="Gross margin" value={sp0 ? pct(sp0.grossMargin) : '—'} hint={sp0 ? `Markup on cost ${pct(sp0.markup)}` : undefined} />
               <Metric label="Food cost %" value={sp0 ? pct(sp0.foodCostPct) : '—'} hint="(ingredients + wastage) ÷ price" />
             </>
@@ -112,9 +112,9 @@ export default function RecipeDetail({ id, data }: { id: string; data: AppData }
 
       <div className="split">
         <div className="stack">
-          <LinesTable title="Ingredients" rows={c.lines} note={`for ${r.servings} serving${r.servings === '1' ? '' : 's'}`} total={c.batchIngredientCost} />
-          <LinesTable title="Packaging" rows={c.packaging} note="per serving" total={c.packagingCost} />
-          <LinesTable title="Direct consumables" rows={c.consumables} note="per serving" total={c.consumablesCost} />
+          <LinesTable title="Ingredients" rows={c.lines} note="per bowl" total={c.ingredientCost} />
+          <LinesTable title="Packaging" rows={c.packaging} note="per bowl" total={c.packagingCost} />
+          <LinesTable title="Direct consumables" rows={c.consumables} note="per bowl" total={c.consumablesCost} />
 
           <div className="card">
             <div className="card-head"><h2>Selling price & margin</h2></div>
@@ -185,22 +185,22 @@ export default function RecipeDetail({ id, data }: { id: string; data: AppData }
 
         <div className="stack sticky">
           <div className="card">
-            <h2 style={{ marginBottom: 8 }}>Cost breakdown / serving</h2>
+            <h2 style={{ marginBottom: 8 }}>Cost breakdown per bowl</h2>
             <CostBreakdown c={c} wastageLabel={wastageLabel(r.wastageType, r.wastageValue)} />
           </div>
 
           <div className="card">
-            <h2 style={{ marginBottom: 8 }}>Multiple servings</h2>
+            <h2 style={{ marginBottom: 8 }}>Multiple bowls</h2>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Servings</th><th className="num">Total cost</th><th className="num">Revenue</th><th className="num">Gross profit</th></tr></thead>
+                <thead><tr><th>Bowls</th><th className="num">Total cost</th><th className="num">Revenue</th><th className="num">Gross profit</th></tr></thead>
                 <tbody>
                   {[...qtyRows.map(String), customQty].map((n, i) => {
                     const nq = i === qtyRows.length ? cq : dec(n);
                     const valid = nq && nq.gt(0);
                     return (
                       <tr key={i}>
-                        <td>{i === qtyRows.length ? <span className="no-print" style={{ display: 'inline-block', width: 80 }}><NumInput value={customQty} onChange={setCustomQty} aria-label="Custom servings" /></span> : n}</td>
+                        <td>{i === qtyRows.length ? <span className="no-print" style={{ display: 'inline-block', width: 80 }}><NumInput value={customQty} onChange={setCustomQty} aria-label="Custom bowls" /></span> : n}</td>
                         <td className="num">{valid ? money(c.totalCost.mul(nq!)) : '—'}</td>
                         <td className="num">{valid && savedPrice ? money(savedPrice.mul(nq!)) : '—'}</td>
                         <td className="num">{valid && savedPrice && c.complete ? money(savedPrice.sub(c.totalCost).mul(nq!)) : '—'}</td>
@@ -220,7 +220,7 @@ export default function RecipeDetail({ id, data }: { id: string; data: AppData }
             <Sparkline values={snapshots.map((s) => Number(s.totalCost))} width={300} height={50} />
             <div className="table-wrap" style={{ marginTop: 8 }}>
               <table>
-                <thead><tr><th>When</th><th>Why</th><th className="num">Cost / serving</th><th className="num">Change</th></tr></thead>
+                <thead><tr><th>When</th><th>Why</th><th className="num">Cost / bowl</th><th className="num">Change</th></tr></thead>
                 <tbody>
                   {[...snapshots].reverse().slice(0, 12).map((s, i, arr) => {
                     const prev = arr[i + 1];
