@@ -148,6 +148,30 @@ await page2.goto(URL + '#/recipes');
 await page2.getByText('Mini Oats Cup').waitFor({ timeout: 10000 });
 ok(true, 'data persists in a new tab');
 
+// --- CSV export → wipe → import → re-import
+await page.goto(URL + '#/reports');
+const [dl] = await Promise.all([page.waitForEvent('download'), page.getByText('Purchase history', { exact: true }).click()]);
+const csvPath = await dl.path();
+await page.goto(URL + '#/ingredients');
+const ingCount = await page.locator('table tbody tr').count();
+await page.goto(URL + '#/settings');
+await page.getByRole('button', { name: 'Delete all data' }).click();
+await page.getByText('All data deleted.').waitFor();
+await page.goto(URL + '#/ingredients');
+await page.getByText('No ingredients yet').waitFor();
+await page.locator('input[aria-label="CSV file"]').setInputFiles({ name: 'bowlsoul-purchase-history.csv', mimeType: 'text/csv', buffer: (await import('node:fs')).readFileSync(csvPath) });
+await page.getByText('Import ingredients from CSV').waitFor();
+const newIng = await page.locator('.modal .metric').first().locator('.value').innerText();
+ok(Number(newIng) === ingCount, `import preview: ${newIng} new ingredients (expected ${ingCount})`);
+await page.locator('.modal-foot .btn.primary').click();
+await page.getByText(/✓ Imported/).waitFor();
+await page.getByRole('button', { name: 'Done' }).click();
+ok((await page.locator('table tbody tr').count()) === ingCount, 'all ingredients restored from CSV');
+await page.locator('input[aria-label="CSV file"]').setInputFiles({ name: 'again.csv', mimeType: 'text/csv', buffer: (await import('node:fs')).readFileSync(csvPath) });
+await page.getByText('Everything in this file is already in the app').waitFor();
+ok(true, 're-importing the same CSV adds nothing (no duplicates)');
+await page.getByRole('button', { name: 'Cancel' }).click();
+
 // --- Mobile layout
 const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
 // share storage by copying? IndexedDB is per-context; just check empty-state renders without horizontal scroll

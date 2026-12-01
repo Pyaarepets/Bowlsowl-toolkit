@@ -3,44 +3,81 @@ import { batchUnitCost, profit, sortBatches, type RecipeCosting } from './costin
 import { BASE_UNIT, STANDARD_UNIT, UNITS } from './units';
 import { dec, parseDec } from './decimal';
 import { download, toCsv, today, type Cell } from './csv';
-import type { Recipe } from '../types';
+import type { Ingredient, Recipe } from '../types';
 import { NUTRIENTS, recipeNutrition } from './nutrition';
 
 const r2 = (d: { toFixed: (n: number) => string } | null | undefined) => (d ? d.toFixed(2) : '');
 const r4 = (d: { toFixed: (n: number) => string } | null | undefined) => (d ? d.toFixed(4) : '');
 
-export function exportInventoryCsv(data: AppData) {
+type InventorySource = Pick<AppData, 'ingredients' | 'purchases' | 'ctx'>;
+
+const nutritionCells = (i: Ingredient): Cell[] => [
+  i.nutrition ? `${i.nutrition.per} ${BASE_UNIT[i.dimension]}` : '',
+  ...NUTRIENTS.map((n) => i.nutrition?.[n.key] ?? ''),
+];
+const NUTRITION_HEAD = ['Nutrition per', ...NUTRIENTS.map((n) => `${n.label} (${n.unit})`)];
+
+/** Inventory: one row per ingredient with its latest purchase (re-importable). */
+export function inventoryCsv(data: InventorySource): string {
   const rows: Cell[][] = [[
-    'Ingredient', 'Category', 'Supplier', 'Costed per', 'Current cost per base unit (₹)', 'Standard unit', 'Current cost per standard unit (₹)',
+    'Ingredient', 'Category', 'Supplier', 'Costed per', 'Density (g/ml)', 'Current cost per base unit (₹)', 'Standard unit', 'Current cost per standard unit (₹)',
     'Costing method', 'Latest purchase date', 'Latest price (₹)', 'Latest qty', 'Latest unit', 'Latest usable qty', 'Usable unit', 'Purchases recorded', 'Notes',
-    'Nutrition per', ...NUTRIENTS.map((n) => `${n.label} (${n.unit})`),
+    ...NUTRITION_HEAD,
   ]];
   for (const i of data.ingredients) {
     const uc = data.ctx.unitCosts.get(i.id)!;
     const std = STANDARD_UNIT[i.dimension];
     const b = uc.latest;
     rows.push([
-      i.name, i.category, i.supplier, BASE_UNIT[i.dimension], uc.cost ? r4(uc.cost) : 'MISSING', UNITS[std].label,
+      i.name, i.category, i.supplier, BASE_UNIT[i.dimension], i.density, uc.cost ? r4(uc.cost) : 'MISSING', UNITS[std].label,
       uc.cost ? r2(uc.cost.mul(UNITS[std].factor)) : 'MISSING',
       uc.method === 'wac' ? `Weighted average (${uc.batchesUsed})` : 'Latest',
       b?.purchaseDate, b?.price, b?.quantity, b ? UNITS[b.unit].label : '', b?.usableQuantity, b ? UNITS[b.usableUnit].label : '',
       data.purchases.filter((p) => p.ingredientId === i.id).length, i.notes,
-      i.nutrition ? `${i.nutrition.per} ${BASE_UNIT[i.dimension]}` : '', ...NUTRIENTS.map((n) => i.nutrition?.[n.key] ?? ''),
+      ...nutritionCells(i),
     ]);
   }
-  download(`bowlsoul-inventory-${today()}.csv`, toCsv(rows));
+  return toCsv(rows);
 }
 
-export function exportPurchasesCsv(data: AppData) {
-  const rows: Cell[][] = [['Ingredient', 'Category', 'Purchase date', 'Supplier', 'Price (₹)', 'Quantity', 'Unit', 'Usable qty', 'Usable unit', 'Cost per base unit (₹)', 'Base unit', 'Expiry', 'Notes']];
+export function exportInventoryCsv(data: InventorySource) {
+  download(`bowlsoul-inventory-${today()}.csv`, inventoryCsv(data));
+}
+
+/** Purchase history: one row per purchase (ingredients without purchases get one row). Full restore of ingredients. */
+export function purchasesCsv(data: Pick<AppData, 'ingredients' | 'purchases'>): string {
+  const rows: Cell[][] = [[
+    'Ingredient', 'Category', 'Purchase date', 'Supplier', 'Price (₹)', 'Quantity', 'Unit', 'Usable qty', 'Usable unit',
+    'Cost per base unit (₹)', 'Base unit', 'Density (g/ml)', 'Expiry', 'Notes', ...NUTRITION_HEAD,
+  ]];
   for (const i of data.ingredients) {
-    for (const b of sortBatches(data.purchases.filter((p) => p.ingredientId === i.id))) {
+    const batches = sortBatches(data.purchases.filter((p) => p.ingredientId === i.id));
+    if (!batches.length) rows.push([i.name, i.category, '', i.supplier, '', '', '', '', '', '', BASE_UNIT[i.dimension], i.density, '', '', ...nutritionCells(i)]);
+    for (const b of batches) {
       let c = '';
       try { c = batchUnitCost(b, i).toFixed(4); } catch { c = 'INVALID'; }
-      rows.push([i.name, i.category, b.purchaseDate, b.supplier, b.price, b.quantity, UNITS[b.unit].label, b.usableQuantity, UNITS[b.usableUnit].label, c, BASE_UNIT[i.dimension], b.expiryDate, b.notes]);
+      rows.push([
+        i.name, i.category, b.purchaseDate, b.supplier, b.price, b.quantity, UNITS[b.unit].label, b.usableQuantity, UNITS[b.usableUnit].label,
+        c, BASE_UNIT[i.dimension], i.density, b.expiryDate, b.notes, ...nutritionCells(i),
+      ]);
     }
   }
-  download(`bowlsoul-purchase-history-${today()}.csv`, toCsv(rows));
+  return toCsv(rows);
+}
+
+export function exportPurchasesCsv(data: Pick<AppData, 'ingredients' | 'purchases'>) {
+  download(`bowlsoul-purchase-history-${today()}.csv`, purchasesCsv(data));
+}
+
+/** Blank template for typing purchases in Excel / Google Sheets. */
+export function downloadImportTemplate() {
+  const rows: Cell[][] = [
+    ['Ingredient', 'Category', 'Measured in', 'Purchase date', 'Supplier', 'Price (₹)', 'Quantity', 'Unit', 'Usable qty', 'Usable unit', 'Expiry', 'Notes', ...NUTRITION_HEAD],
+    ['Rolled Oats', 'Grains', 'g', today(), 'Local supplier', '250', '1', 'kg', '', '', '', '', '100 g', '389', '13', '67', '1', '7', '10'],
+    ['Milk', 'Dairy', 'ml', today(), '', '45', '500', 'ml', '', '', '', '', '100 ml', '58', '3.1', '4.7', '4.7', '3', '0'],
+    ['Bowl 500 ml', 'Packaging', 'piece', today(), '', '400', '50', 'piece', '', '', '', '', '', '', '', '', '', '', ''],
+  ];
+  download('bowlsoul-import-template.csv', toCsv(rows));
 }
 
 function summaryRow(data: AppData, r: Recipe, c: RecipeCosting): Cell[] {

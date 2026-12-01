@@ -27,7 +27,9 @@ export function fillUsable<T extends Partial<PurchaseBatch>>(b: T, ing: Pick<Ing
 
 /** True when the purchase is in pieces/packets but the ingredient is costed by weight/volume, so contents are needed. */
 export function needsContents(unit: PurchaseBatch['unit'] | undefined, ing: Pick<Ingredient, 'dimension' | 'density'>): boolean {
-  return !!unit && !!UNITS[unit] && !isCompatible(unit, ing.dimension, ing.density);
+  if (!unit || !UNITS[unit]) return false;
+  const d = UNITS[unit].dimension;
+  return (d === 'piece' || d === 'packet') && !isCompatible(unit, ing.dimension, ing.density);
 }
 
 export function validateBatch(input: Partial<PurchaseBatch>, ing: Pick<Ingredient, 'dimension' | 'density'>): string[] {
@@ -40,6 +42,14 @@ export function validateBatch(input: Partial<PurchaseBatch>, ing: Pick<Ingredien
     errors.push(
       `You bought in ${UNITS[b.unit!].label}s but this ingredient is costed per ${BASE_UNIT[ing.dimension]}. ` +
         `Enter how many ${BASE_UNIT[ing.dimension]} you get in total, or change "Measured & costed in" to ${b.unit === 'packet' ? 'Packets' : 'Pieces'}.`,
+    );
+    return errors;
+  }
+  if (String(b.usableQuantity ?? '').trim() === '' && b.unit && UNITS[b.unit] && !isCompatible(b.unit, ing.dimension, ing.density)) {
+    errors.push(
+      `Purchase unit "${UNITS[b.unit].label}" doesn't match an ingredient measured in ${BASE_UNIT[ing.dimension]}` +
+        (ing.dimension === 'mass' || ing.dimension === 'volume' ? ` (g and ml can't be mixed unless a density is set)` : '') +
+        `. Use a ${BASE_UNIT[ing.dimension]}-type unit or enter the usable quantity in ${BASE_UNIT[ing.dimension]}.`,
     );
     return errors;
   }

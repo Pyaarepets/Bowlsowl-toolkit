@@ -9,6 +9,7 @@ import { UNITS } from '../lib/units';
 import { fmtDate } from '../lib/csv';
 import { go } from '../lib/route';
 import { exportInventoryCsv } from '../lib/reports';
+import { ImportCsvButton } from '../components/ImportCsv';
 
 export default function Ingredients({ data }: { data: AppData }) {
   const [q, setQ] = useState('');
@@ -33,7 +34,8 @@ export default function Ingredients({ data }: { data: AppData }) {
           <div className="sub">Purchase prices → automatic cost per g, ml or piece</div>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => exportInventoryCsv(data)} disabled={!data.ingredients.length}><Icon name="download" /> CSV</button>
+          <ImportCsvButton data={data} />
+          <button className="btn" onClick={() => exportInventoryCsv(data)} disabled={!data.ingredients.length}><Icon name="download" /> Export CSV</button>
           <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> Add ingredient</button>
         </div>
       </div>

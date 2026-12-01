@@ -74,6 +74,8 @@ describe('optional usable quantity', () => {
   it('piece bought but costed per gram: asks for grams, never guesses', () => {
     expect(needsContents('piece', m)).toBe(true);
     expect(needsContents('kg', m)).toBe(false);
+    expect(needsContents('l', m)).toBe(false); // litre vs gram is a unit mismatch, not "contents"
+    expect(validateBatch({ ...blank('l') }, m).join()).toMatch(/can't be mixed/);
     expect(validateBatch(blank('piece'), m).join()).toMatch(/costed per g.*Pieces/);
     expect(validateBatch({ ...blank('piece'), usableQuantity: '400', usableUnit: 'g' }, m)).toEqual([]);
   });

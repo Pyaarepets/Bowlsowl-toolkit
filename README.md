@@ -38,6 +38,7 @@ Your data stays in that phone's app storage and is never uploaded. Use *Settings
 | Nutrition | Optional label values per ingredient (energy, protein, carbs, sugar, fat, fiber per 100 g / 100 ml / piece). Every recipe shows nutrition **per bowl** from the grams/ml used. Ingredients without data are flagged and their totals shown as “≥”, never assumed zero. |
 | Pricing | Gross profit, gross margin, food cost % and markup (shown separately). Suggested prices for 40–65% margins, rounded **up** to ₹79/₹89/₹99… (or ₹5 / ₹10), with the actual margin after rounding. |
 | Dashboard | Totals, average/highest/lowest recipe cost, highest-cost ingredient, top margins, recent price changes, recipe search and filter. |
+| CSV import | *Ingredients → Import CSV* restores ingredients and purchases from a BowlSoul CSV (Purchase history = full price history, Inventory = latest purchase) or from the Excel template. Shows a preview first. Never deletes or overwrites; duplicates are skipped, so importing the same file twice is safe. Recipes are restored from the JSON backup. |
 | Reports | Printable recipe cost sheets. CSV export of inventory, recipe costing, purchase history and cost history. Recipe cost over time. |
 
 ## Costing rules

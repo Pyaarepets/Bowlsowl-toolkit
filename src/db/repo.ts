@@ -308,3 +308,37 @@ export async function updateRecipePricing(id: string, patch: Pick<Partial<Recipe
   if (patch.sellingPrice !== undefined && !(Number(patch.sellingPrice) >= 0)) throw new ValidationError(['Selling price cannot be negative']);
   await db.recipes.update(id, { ...patch, updatedAt: Date.now() });
 }
+
+/* ---------------- CSV import ---------------- */
+
+/** Apply a previewed CSV import. New ingredients are created; existing ones only get new purchases / empty fields filled. */
+export async function applyImportPlan(plan: import('../lib/csvImport').ImportPlan): Promise<{ ingredients: number; purchases: number }> {
+  const now = Date.now();
+  const touched: string[] = [];
+  let ingredients = 0;
+  let purchases = 0;
+  await db.transaction('rw', db.ingredients, db.purchases, async () => {
+    for (const item of plan.items) {
+      let id = item.existingId;
+      if (!id) {
+        // re-check for a name created since the preview
+        const dup = await db.ingredients.filter((x) => x.name.trim().toLowerCase() === item.key).first();
+        id = dup?.id;
+      }
+      if (!id) {
+        id = uid();
+        await db.ingredients.add({ ...item.data, id, createdAt: now, updatedAt: now });
+        ingredients++;
+      } else if (item.fill) {
+        await db.ingredients.update(id, { ...item.fill, updatedAt: now });
+      }
+      if (item.purchases.length) {
+        await db.purchases.bulkAdd(item.purchases.map((p, n) => ({ ...p, id: uid(), ingredientId: id!, createdAt: now + n })));
+        purchases += item.purchases.length;
+        touched.push(id);
+      }
+    }
+  });
+  for (const id of touched) await snapshotRecipesUsing(id);
+  return { ingredients, purchases };
+}
