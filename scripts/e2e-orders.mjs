@@ -132,6 +132,16 @@ ok(custTxt.includes('Riya') && custTxt.includes('9876543210') && custTxt.include
 ok(!custTxt.includes('9123456780'), 'cancelled order does not create a customer');
 await shot(owner, 'sales-customers');
 
+// delete the walk-in test order from Sales → Orders
+await owner.getByRole('button', { name: 'Orders', exact: true }).click();
+const walkRow = owner.locator('tbody tr', { hasText: 'Walk-in' });
+await walkRow.getByRole('button', { name: /Delete order/ }).click();
+await owner.locator('tbody tr', { hasText: 'Walk-in' }).waitFor({ state: 'detached' });
+ok((await owner.locator('tbody tr').count()) === 3, 'test order deleted from Sales → Orders');
+await owner.getByRole('button', { name: 'Overview', exact: true }).click();
+await owner.locator('.metric', { hasText: 'Sales' }).first().getByText('₹416.00').waitFor();
+ok(true, 'sales updated after delete: ₹535 → ₹416');
+
 ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
 console.log('\nAll counter e2e checks passed.');

@@ -105,6 +105,21 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
     }
   };
 
+  const remove = async (o: Order) => {
+    const who = [o.customer.name, o.customer.phone].filter(Boolean).join(' · ') || 'walk-in';
+    const msg =
+      `Delete order ${o.id}?\n\n${money(new Decimal(o.total))} · ${who}\n${o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}\n\n` +
+      (o.status === 'paid' ? 'It will be removed from sales and from this customer\'s visits. ' : '') +
+      'Use this for test or mistaken orders only.';
+    if (!confirm(msg)) return;
+    try {
+      await api.deleteOrder(o.id);
+      load();
+    } catch (e) {
+      setError((e as ApiError).message);
+    }
+  };
+
   const exportOrders = () =>
     download(`bowl-sowl-orders-${month}.csv`, toCsv([
       ['Order', 'Date', 'Status', 'Payment', 'Customer mobile', 'Customer name', 'Visit no.', 'Items', 'Total (₹)'],
@@ -230,7 +245,10 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
                               </div>
                             )}
                           </td>
-                          <td><button className="btn ghost sm" onClick={() => setReceipt(o)} aria-label="Receipt"><Icon name="print" size={15} /></button></td>
+                          <td className="nowrap">
+                            <button className="btn ghost sm" onClick={() => setReceipt(o)} aria-label="Receipt"><Icon name="print" size={15} /></button>
+                            <button className="btn ghost sm danger" onClick={() => remove(o)} aria-label={`Delete order ${o.id}`}><Icon name="trash" size={15} /></button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

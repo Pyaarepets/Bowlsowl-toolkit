@@ -125,6 +125,43 @@ describe('cash orders & customers', () => {
   });
 });
 
+describe('deleting orders (test / mistaken orders)', () => {
+  it('needs the PIN and an existing order', async () => {
+    const o = (await order({ method: 'cash' })).data.order as Order;
+    expect((await call('DELETE', `/admin/orders/${o.id}`)).status).toBe(401);
+    expect((await call('DELETE', '/admin/orders/BS-261201-ZZZZ', undefined, T)).status).toBe(404);
+  });
+
+  it('deleting the only paid order removes the customer completely', async () => {
+    const o = (await order({ method: 'cash', name: 'Test' })).data.order as Order;
+    expect((await call('DELETE', `/admin/orders/${o.id}`, undefined, T)).data).toEqual({ ok: true, id: o.id });
+    expect((await call('GET', '/admin/orders', undefined, T)).data.orders).toEqual([]);
+    expect((await call('GET', '/admin/customers', undefined, T)).data.customers).toEqual([]);
+    expect(await kv.get(`deleted/${o.id}`)).toMatchObject({ id: o.id, deletedAt: clock }); // kept for safety
+  });
+
+  it('deleting a test order rebuilds visits, spend and visit numbers', async () => {
+    const test = (await order({ method: 'cash', items: [{ id: 'pb', qty: 1 }], name: 'Riya' })).data.order as Order; // visit 1 (test)
+    clock += 86400000;
+    const real1 = (await order({ method: 'cash', items: [{ id: 'oats', qty: 1 }] })).data.order as Order; // visit 2
+    clock += 86400000;
+    const real2 = (await order({ method: 'cash', items: [{ id: 'pb', qty: 2 }] })).data.order as Order; // visit 3
+    expect(real2.visitNo).toBe(3);
+    await call('DELETE', `/admin/orders/${test.id}`, undefined, T);
+    const c = (await call('GET', '/admin/customers/9876543210', undefined, T)).data.customer;
+    expect(c).toMatchObject({ visits: 2, spent: '257.50', name: 'Riya', firstVisit: real1.paidAt, lastVisit: real2.paidAt, lastOrderId: real2.id });
+    const list = (await call('GET', '/admin/orders', undefined, T)).data.orders as Order[];
+    expect(list.map((o) => [o.id, o.visitNo])).toEqual([[real2.id, 2], [real1.id, 1]]);
+  });
+
+  it('deleting an unpaid or cancelled order does not touch customers', async () => {
+    await order({ method: 'cash' });
+    const u = (await order({})).data.order as Order;
+    await call('DELETE', `/admin/orders/${u.id}`, undefined, T);
+    expect((await call('GET', '/admin/customers/9876543210', undefined, T)).data.customer.visits).toBe(1);
+  });
+});
+
 describe('order history by month', () => {
   it('lists this month by default and other months on request', async () => {
     await order({ method: 'cash' });

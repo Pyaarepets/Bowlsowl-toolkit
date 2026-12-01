@@ -89,6 +89,41 @@ async function recordVisit(kv: KV, o: Order, now: number): Promise<number | unde
   return c.visits;
 }
 
+/**
+ * Rebuild a customer's record from their remaining paid orders (used after deleting an order).
+ * Also renumbers visitNo on those orders so visit #1, #2… stay correct.
+ */
+async function rebuildCustomer(kv: KV, phone: string) {
+  const keys = await kv.list('orders/');
+  const mine = (await Promise.all(keys.map((k) => kv.get<Order>(k))))
+    .filter((o): o is Order => !!o && o.status === 'paid' && o.customer.phone === phone)
+    .sort((a, b) => (a.paidAt ?? a.createdAt) - (b.paidAt ?? b.createdAt));
+  if (!mine.length) {
+    await kv.delete(`customers/${phone}`);
+    return;
+  }
+  let spent = new Decimal(0);
+  let name: string | undefined;
+  for (const [i, o] of mine.entries()) {
+    spent = spent.add(o.total);
+    name = o.customer.name || name;
+    if (o.visitNo !== i + 1) {
+      o.visitNo = i + 1;
+      await kv.set(orderKey(o.id), o);
+    }
+  }
+  const last = mine[mine.length - 1];
+  const c: Customer = {
+    phone, name,
+    firstVisit: mine[0].paidAt ?? mine[0].createdAt,
+    lastVisit: last.paidAt ?? last.createdAt,
+    visits: mine.length,
+    spent: spent.toFixed(2),
+    lastOrderId: last.id,
+  };
+  await kv.set(`customers/${phone}`, c);
+}
+
 async function notifyPaid(kv: KV, env: Env, o: Order) {
   const who = o.customer.name || (o.customer.phone ? `…${o.customer.phone.slice(-4)}` : 'Walk-in');
   const visit = o.visitNo && o.visitNo > 1 ? ` · visit #${o.visitNo}` : o.visitNo === 1 ? ' · new customer' : '';
@@ -225,6 +260,16 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       o.updatedAt = now;
       await kv.set(orderKey(o.id), o);
       return json(200, { order: o });
+    }
+
+    const del = path.match(/^\/admin\/orders\/(BS-\d{6}-[A-Z0-9]{4})$/);
+    if (del && method === 'DELETE') {
+      const o = await kv.get<Order>(orderKey(del[1]));
+      if (!o) return fail(404, 'Order not found');
+      await kv.set(`deleted/${del[1]}`, { ...o, deletedAt: now }); // kept in case of a mistake
+      await kv.delete(orderKey(o.id));
+      if (o.status === 'paid' && o.customer.phone) await rebuildCustomer(kv, o.customer.phone);
+      return json(200, { ok: true, id: o.id });
     }
 
     if (path === '/admin/orders' && method === 'GET') {

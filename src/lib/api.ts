@@ -57,6 +57,7 @@ export const api = {
   createOrder: (r: CreateOrderRequest) => req<{ order: OrderWithUpi }>('POST', '/admin/orders', r),
   markPaid: (id: string) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/paid`, {}),
   cancel: (id: string) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/cancel`, {}),
+  deleteOrder: (id: string) => req<{ ok: boolean; id: string }>('DELETE', `/admin/orders/${encodeURIComponent(id)}`),
   orders: (month?: string) => req<{ month: string; orders: OrderWithUpi[]; serverTime: number }>('GET', `/admin/orders${month ? `?month=${month}` : ''}`),
   customers: () => req<{ customers: Customer[] }>('GET', '/admin/customers'),
   customer: (phone: string) => req<{ customer: Customer }>('GET', `/admin/customers/${phone}`),
