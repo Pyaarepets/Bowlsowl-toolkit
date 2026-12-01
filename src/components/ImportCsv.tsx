@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Modal } from './ui';
 import { Icon } from './Icon';
-import { ImportError, buildImportPlan, type ImportPlan } from '../lib/csvImport';
+import { EXCEL_HELP, ImportError, buildImportPlan, type ImportPlan } from '../lib/csvImport';
 import { applyImportPlan } from '../db/repo';
 import { downloadImportTemplate } from '../lib/reports';
 import type { AppData } from '../lib/useData';
@@ -19,6 +19,7 @@ export function ImportCsvButton({ data }: { data: AppData }) {
   const read = async (f: File) => {
     setError(''); setDone(''); setPlan(null); setFileName(f.name); setOpen(true);
     try {
+      if (/\.(xlsx|xls|numbers|ods)$/i.test(f.name)) throw new ImportError(EXCEL_HELP);
       setPlan(buildImportPlan(await f.text(), data.ingredients, data.purchases));
     } catch (e) {
       setError(e instanceof ImportError ? e.message : 'Could not read this file. Is it a .csv file?');
@@ -75,6 +76,7 @@ export function ImportCsvButton({ data }: { data: AppData }) {
               {plan.kind === 'inventory' && (
                 <div className="alert warn">This is an <b>inventory</b> CSV – it only has the <b>latest</b> purchase of each ingredient. For full price history import the <b>Purchase history</b> CSV (Reports page).</div>
               )}
+              {plan.examplesIgnored > 0 && <p className="small muted" style={{ marginTop: 0 }}>{plan.examplesIgnored} EXAMPLE row{plan.examplesIgnored === 1 ? '' : 's'} from the template ignored.</p>}
               {nothing && <div className="alert info">Everything in this file is already in the app. Nothing to import.</div>}
               {plan.errors.length > 0 && (
                 <div className="alert error">
@@ -102,9 +104,65 @@ export function ImportCsvButton({ data }: { data: AppData }) {
             </>
           )}
           <p className="small muted" style={{ marginBottom: 0 }}>
-            Want to type purchases in Excel / Google Sheets? <button className="btn sm ghost" onClick={downloadImportTemplate}><Icon name="download" size={14} /> Download template</button>
+            Want to type purchases in Excel / Google Sheets? <button className="btn sm ghost" onClick={() => downloadImportTemplate(data.ingredients)}><Icon name="download" size={14} /> Download template</button>
             <br />Recipes can't be imported from CSV – use Settings → <b>Restore from backup (.json)</b> for a full restore.
           </p>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+const GUIDE: [string, string, string][] = [
+  ['Ingredient', 'Required', 'Name, e.g. Rolled Oats. Same name as in the app = adds a purchase to it.'],
+  ['Category', 'New items', 'Grains, Dairy, Fruits, Dry fruits, Packaging… (blank = Other)'],
+  ['Measured in', 'New items', 'g, ml, piece or packet – how you use it in recipes'],
+  ['Purchase date', 'With price', 'DD-MM-YYYY (01-12-2026) or 2026-12-01'],
+  ['Price (₹)', 'With qty', 'Total amount paid, e.g. 250'],
+  ['Quantity + Unit', 'With price', '1 + kg, 500 + g, 1 + litre, 500 + ml, 50 + piece, 2 + packet'],
+  ['Usable qty + unit', 'Optional', 'Only if some is wasted (1 kg banana → 650 g). Needed if bought in piece/packet but measured in g/ml.'],
+  ['Supplier, Expiry, Notes', 'Optional', 'Expiry as a date'],
+  ['Nutrition per + values', 'Optional', '"100 g" and label values: Energy, Protein, Carbs, Sugar, Fat, Fiber'],
+];
+
+/** "Template" button: explains the columns, then downloads a CSV pre-filled with your ingredients. */
+export function TemplateButton({ data }: { data: AppData }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="btn" onClick={() => setOpen(true)}><Icon name="download" /> Template</button>
+      {open && (
+        <Modal
+          title="Excel / Sheets template"
+          onClose={() => setOpen(false)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setOpen(false)}>Close</button>
+              <button className="btn primary" onClick={() => downloadImportTemplate(data.ingredients)}><Icon name="download" /> Download template</button>
+            </>
+          }
+        >
+          <ol className="small" style={{ marginTop: 0, paddingLeft: 18 }}>
+            <li>Download the template and open it in <b>Excel</b> or <b>Google Sheets</b>.</li>
+            <li>
+              {data.ingredients.length
+                ? <>Your <b>{data.ingredients.length} ingredients are already listed</b> – just fill date, price and quantity on the rows you bought. Add new rows for new ingredients.</>
+                : <>Add one row per purchase.</>}
+              {' '}Rows starting with <b>EXAMPLE</b> are ignored – keep or delete them.
+            </li>
+            <li>Save as <b>CSV</b>: Excel → File → Save As → <i>CSV UTF-8 (Comma delimited)</i>. Google Sheets → File → Download → <i>.csv</i>.</li>
+            <li>Come back here → <b>Import CSV</b> → check the preview → Import.</li>
+          </ol>
+          <div className="section-title">Columns</div>
+          <div className="guide">
+            {GUIDE.map(([c, n, w]) => (
+              <div key={c}>
+                <div className="row" style={{ gap: 6 }}><b>{c}</b><span className={'badge' + (n === 'Required' ? ' green' : '')}>{n}</span></div>
+                <div className="small muted">{w}</div>
+              </div>
+            ))}
+          </div>
+          <p className="small muted" style={{ marginBottom: 0 }}>Rows with only the ingredient filled (no price) are fine – they're skipped for existing ingredients. Nothing in the app is deleted or overwritten by an import.</p>
         </Modal>
       )}
     </>

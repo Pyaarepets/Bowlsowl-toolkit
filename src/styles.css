@@ -260,3 +260,5 @@ tr.hl td { background: var(--green-50); }
 .nutri-tiles b { display: block; font-variant-numeric: tabular-nums; font-size: 1.05rem; color: var(--green-900); }
 .nutri-tiles span { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .stack > *, .grid > * { min-width: 0; }
+.guide { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.guide > div { border-bottom: 1px dashed var(--line); padding-bottom: 8px; }

@@ -3,7 +3,7 @@ import { BowlSoulDB, db, setDb } from '../db/db';
 import { applyImportPlan, clearAll, getSettings, loadCostContext, saveRecipe } from '../db/repo';
 import { loadSampleData } from '../db/sample';
 import { buildImportPlan, parseCsv, parseDate, parseUnit, ImportError } from './csvImport';
-import { inventoryCsv, purchasesCsv } from './reports';
+import { inventoryCsv, purchasesCsv, templateCsv } from './reports';
 import { buildCostContext } from '../db/repo';
 
 beforeEach(async () => {
@@ -148,6 +148,36 @@ describe('CSV import', () => {
     const s = await snapshot();
     const plan = buildImportPlan('Ingredient,Measured in,Purchase date,Price,Quantity,Unit\nMilk,g,01-12-2026,45,500,g', s.ingredients, s.purchases);
     expect(plan.errors[0].message).toMatch(/measured in ml in the app/);
+  });
+
+  it('template: pre-filled with my ingredients, EXAMPLE rows ignored, filled rows imported', async () => {
+    await loadSampleData();
+    const before = await db.purchases.count();
+    const lines = templateCsv(await db.ingredients.toArray()).split('\r\n');
+    expect(lines[0]).toMatch(/^Ingredient,Category,Measured in,Purchase date/);
+    expect(lines.filter((l) => l.startsWith('EXAMPLE')).length).toBe(3);
+    // user fills the Chia Seeds row only (as Excel would save it)
+    const i = lines.findIndex((l) => l.startsWith('Chia Seeds,'));
+    const cells = parseCsv(lines[i])[0];
+    cells[3] = '05/12/2026'; cells[5] = '300'; cells[6] = '400'; cells[7] = 'g';
+    lines[i] = cells.join(',');
+    const plan = await importText(lines.join('\n'));
+    expect(plan.examplesIgnored).toBe(3);
+    expect(plan.errors).toEqual([]);
+    expect(plan.newIngredients).toBe(0);
+    expect(plan.newPurchases).toBe(1);
+    expect(await db.purchases.count()).toBe(before + 1);
+    expect((await db.ingredients.toArray()).some((x) => x.name.startsWith('EXAMPLE'))).toBe(false);
+  });
+
+  it('blank template on an empty app imports nothing until filled', async () => {
+    const plan = buildImportPlan(templateCsv([]), [], []);
+    expect(plan.examplesIgnored).toBe(3);
+    expect(plan.newIngredients + plan.newPurchases).toBe(0);
+  });
+
+  it('explains how to save an Excel file as CSV', () => {
+    expect(() => buildImportPlan('PK\u0003\u0004binary…', [], [])).toThrow(/Save As/);
   });
 
   it('rejects recipe CSVs and empty files with a clear message', async () => {

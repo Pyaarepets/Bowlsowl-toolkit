@@ -69,15 +69,26 @@ export function exportPurchasesCsv(data: Pick<AppData, 'ingredients' | 'purchase
   download(`bowlsoul-purchase-history-${today()}.csv`, purchasesCsv(data));
 }
 
-/** Blank template for typing purchases in Excel / Google Sheets. */
-export function downloadImportTemplate() {
+export const TEMPLATE_HEAD = ['Ingredient', 'Category', 'Measured in', 'Purchase date', 'Supplier', 'Price (₹)', 'Quantity', 'Unit', 'Usable qty', 'Usable unit', 'Expiry', 'Notes', ...NUTRITION_HEAD];
+
+/**
+ * Template for filling purchases in Excel / Google Sheets.
+ * EXAMPLE rows are ignored on import; the user's own ingredients are pre-filled so only date/price/qty are needed.
+ */
+export function templateCsv(ingredients: Ingredient[] = []): string {
   const rows: Cell[][] = [
-    ['Ingredient', 'Category', 'Measured in', 'Purchase date', 'Supplier', 'Price (₹)', 'Quantity', 'Unit', 'Usable qty', 'Usable unit', 'Expiry', 'Notes', ...NUTRITION_HEAD],
-    ['Rolled Oats', 'Grains', 'g', today(), 'Local supplier', '250', '1', 'kg', '', '', '', '', '100 g', '389', '13', '67', '1', '7', '10'],
-    ['Milk', 'Dairy', 'ml', today(), '', '45', '500', 'ml', '', '', '', '', '100 ml', '58', '3.1', '4.7', '4.7', '3', '0'],
-    ['Bowl 500 ml', 'Packaging', 'piece', today(), '', '400', '50', 'piece', '', '', '', '', '', '', '', '', '', '', ''],
+    TEMPLATE_HEAD,
+    ['EXAMPLE Rolled Oats', 'Grains', 'g', today(), 'Local supplier', '250', '1', 'kg', '', '', '', 'delete or keep – EXAMPLE rows are ignored', '100 g', '389', '13', '67', '1', '7', '10'],
+    ['EXAMPLE Banana', 'Fruits', 'g', today(), '', '60', '1', 'kg', '650', 'g', '', 'usable = weight after peeling', '100 g', '89', '1.1', '23', '12', '0.3', '2.6'],
+    ['EXAMPLE Bowl 500 ml', 'Packaging', 'piece', today(), '', '400', '50', 'piece', '', '', '', '', '', '', '', '', '', '', ''],
   ];
-  download('bowlsoul-import-template.csv', toCsv(rows));
+  for (const i of [...ingredients].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)))
+    rows.push([i.name, i.category, BASE_UNIT[i.dimension], '', '', '', '', '', '', '', '', '', ...nutritionCells(i)]);
+  return toCsv(rows);
+}
+
+export function downloadImportTemplate(ingredients: Ingredient[] = []) {
+  download('bowlsoul-import-template.csv', templateCsv(ingredients));
 }
 
 function summaryRow(data: AppData, r: Recipe, c: RecipeCosting): Cell[] {

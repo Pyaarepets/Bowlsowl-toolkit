@@ -134,6 +134,8 @@ export interface ImportPlan {
   newIngredients: number;
   newPurchases: number;
   duplicates: number;
+  /** EXAMPLE rows from the template, ignored. */
+  examplesIgnored: number;
 }
 
 export class ImportError extends Error {}
@@ -143,7 +145,11 @@ function purchaseKey(b: Pick<PurchaseBatch, 'purchaseDate' | 'price' | 'quantity
   return [b.purchaseDate, n(b.price), n(b.quantity), b.unit, n(b.usableQuantity), b.usableUnit].join('|');
 }
 
+export const EXCEL_HELP =
+  'This is an Excel (.xlsx) file, not CSV. In Excel: File → Save As → "CSV UTF-8 (Comma delimited)". In Google Sheets: File → Download → Comma-separated values (.csv).';
+
 export function buildImportPlan(text: string, existing: Ingredient[], existingPurchases: PurchaseBatch[]): ImportPlan {
+  if (text.startsWith('PK\u0003\u0004') || text.startsWith('\u00d0\u00cf\u0011\u00e0') || text.startsWith('\ufffd\ufffd\u0011\ufffd')) throw new ImportError(EXCEL_HELP);
   const rows = parseCsv(text);
   if (rows.length < 2) throw new ImportError('The file is empty or has only a header row.');
   const head = rows[0].map(normHeader);
@@ -168,11 +174,13 @@ export function buildImportPlan(text: string, existing: Ingredient[], existingPu
 
   const items = new Map<string, PlannedIngredient>();
   const errors: ImportPlan['errors'] = [];
+  let examplesIgnored = 0;
 
   rows.slice(1).forEach((r, idx) => {
     const rowNo = idx + 2; // spreadsheet row number
     const err = (message: string) => errors.push({ row: rowNo, message });
     const name = get(r, 'name');
+    if (/^example\b/i.test(name)) { examplesIgnored++; return; }
     if (!name) return err('Ingredient name is empty');
     const key = name.toLowerCase();
 
@@ -271,5 +279,6 @@ export function buildImportPlan(text: string, existing: Ingredient[], existingPu
     newIngredients: list.filter((i) => !i.existingId).length,
     newPurchases: list.reduce((a, i) => a + i.purchases.length, 0),
     duplicates: list.reduce((a, i) => a + i.duplicates, 0),
+    examplesIgnored,
   };
 }

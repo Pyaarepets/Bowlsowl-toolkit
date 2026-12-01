@@ -172,6 +172,14 @@ await page.getByText('Everything in this file is already in the app').waitFor();
 ok(true, 're-importing the same CSV adds nothing (no duplicates)');
 await page.getByRole('button', { name: 'Cancel' }).click();
 
+// --- Template download
+await page.getByRole('button', { name: 'Template' }).click();
+await page.getByText('Excel / Sheets template').waitFor();
+const [tpl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download template' }).click()]);
+const tplText = (await import('node:fs')).readFileSync(await tpl.path(), 'utf8');
+ok(tpl.suggestedFilename() === 'bowlsoul-import-template.csv' && tplText.includes('Rolled Oats') && tplText.includes('EXAMPLE'), 'template downloads with my ingredients pre-filled');
+await page.locator('.modal-foot').getByRole('button', { name: 'Close' }).click();
+
 // --- Mobile layout
 const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
 // share storage by copying? IndexedDB is per-context; just check empty-state renders without horizontal scroll
