@@ -1,0 +1,66 @@
+import { useState } from 'react';
+import { useRegisterSW } from 'virtual:pwa-register/react';
+import { useInstall } from '../lib/pwa';
+import { Icon } from './Icon';
+
+/** "New version available" banner – the app only reloads when you tap Update. */
+export function UpdateBanner() {
+  const {
+    needRefresh: [needRefresh, setNeedRefresh],
+    offlineReady: [offlineReady, setOfflineReady],
+    updateServiceWorker,
+  } = useRegisterSW({
+    onRegisteredSW(_url, reg) {
+      // check for a new version every hour while the app is open
+      if (reg) setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+    },
+  });
+
+  if (needRefresh)
+    return (
+      <div className="toast" role="status">
+        <span>A new version of BowlSoul is available.</span>
+        <button className="btn sm" onClick={() => setNeedRefresh(false)}>Later</button>
+        <button className="btn sm primary" onClick={() => updateServiceWorker(true)}>Update</button>
+      </div>
+    );
+  if (offlineReady)
+    return (
+      <div className="toast" role="status">
+        <span>✓ BowlSoul is ready to work offline.</span>
+        <button className="btn sm" onClick={() => setOfflineReady(false)}>OK</button>
+      </div>
+    );
+  return null;
+}
+
+/** Install card for the Settings page (Android/desktop prompt, iPhone instructions). */
+export function InstallCard() {
+  const { installed, canPrompt, ios, install } = useInstall();
+  const [done, setDone] = useState(false);
+  return (
+    <div className="card">
+      <h2 style={{ marginBottom: 8 }}>Install on your phone</h2>
+      {installed || done ? (
+        <p className="small" style={{ margin: 0 }}>✓ BowlSoul is installed as an app on this device. It opens full-screen and works offline.</p>
+      ) : canPrompt ? (
+        <>
+          <p className="small muted" style={{ marginTop: 0 }}>Add BowlSoul to your home screen. It opens like a normal app, full-screen, and works without internet.</p>
+          <button className="btn primary" onClick={async () => setDone(await install())}><Icon name="download" /> Install app</button>
+        </>
+      ) : ios ? (
+        <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
+          <li>Open this page in <b>Safari</b>.</li>
+          <li>Tap the <b>Share</b> button (square with an arrow ↑).</li>
+          <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+        </ol>
+      ) : (
+        <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
+          <li>Open this page in <b>Chrome</b> on your phone.</li>
+          <li>Tap the <b>⋮</b> menu → <b>Install app</b> (or <b>Add to Home screen</b>).</li>
+        </ol>
+      )}
+      <p className="small muted" style={{ marginBottom: 0 }}>Your data stays on this device only. Use Backup to move it between phone and laptop.</p>
+    </div>
+  );
+}

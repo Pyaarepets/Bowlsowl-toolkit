@@ -237,3 +237,16 @@ tr.hl td { background: var(--green-50); }
 .input-group > select { flex: 0 0 auto; min-width: 76px; }
 .seg { flex: 0 0 auto; }
 .seg button { min-width: 40px; }
+
+/* ---------- Installed app (PWA) ---------- */
+.topbar { padding-top: calc(10px + env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.toast {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 60;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+  background: var(--green-900); color: var(--cream); padding: 10px 12px 10px 16px; border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.25); font-size: 0.9rem; width: max-content; max-width: calc(100vw - 32px);
+}
+.toast .btn { border-color: transparent; }
+@media (max-width: 760px) { .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+@media (display-mode: standalone) { body { overscroll-behavior-y: none; } }

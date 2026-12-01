@@ -9,6 +9,7 @@ import RecipeEditor from './pages/RecipeEditor';
 import RecipeDetail from './pages/RecipeDetail';
 import Reports from './pages/Reports';
 import SettingsPage from './pages/Settings';
+import { UpdateBanner } from './components/PwaPrompts';
 
 const NAV = [
   ['dashboard', 'Dashboard'],
@@ -57,6 +58,7 @@ export default function App() {
         </div>
       </header>
       <main>{page}</main>
+      <UpdateBanner />
     </>
   );
 }

@@ -15,6 +15,18 @@ npm run dev
 
 Everything is saved in your browser's IndexedDB on this device, so there's no account or cloud. Data survives refreshes and restarts. Download a **backup (.json)** from *Settings* regularly. You can restore it on any device.
 
+## Install it on your phone (works offline)
+
+BowlSoul is an installable app (PWA). It opens full-screen from your home screen and works with no internet.
+
+1. Put it online once (free): run `npm run build`, then drag the `dist` folder onto **https://app.netlify.com/drop**. Installing needs an `https://` address, so the Wi-Fi `http://192.168…` address can't install it.
+2. Open that link on your phone:
+   - **Android (Chrome):** *Settings → Install app*, or ⋮ → **Install app**.
+   - **iPhone (Safari):** Share ↑ → **Add to Home Screen**.
+3. When you publish a new version, the app shows "A new version is available → Update". It never reloads in the middle of your work.
+
+Your data stays in that phone's app storage and is never uploaded. Use *Settings → Backup / Restore* to copy it between devices.
+
 ## Features
 
 | Module | What it does |
