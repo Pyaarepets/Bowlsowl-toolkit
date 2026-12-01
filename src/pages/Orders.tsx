@@ -3,6 +3,7 @@ import type { AppData } from '../lib/useData';
 import { Icon, Wordmark } from '../components/Icon';
 import { Metric, Modal } from '../components/ui';
 import { OnlineStatus } from '../components/OnlineOrdering';
+import { PushCard } from '../components/PushCard';
 import { api, ownerToken } from '../lib/api';
 import { refreshOrders, useOrderPolling, useOrdersState, ordersStore } from '../lib/ownerSync';
 import { Decimal, money } from '../lib/decimal';
@@ -162,6 +163,7 @@ export default function Orders({ data, server }: { data: AppData; server: Server
         </div>
       </div>
       <OnlineStatus data={data} server={server} compact />
+      <PushCard compact />
       {loggedIn && (
         <>
           {error && <div className="alert error">{error}</div>}

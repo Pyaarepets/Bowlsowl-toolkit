@@ -12,7 +12,8 @@
     "e2e": "node scripts/e2e-smoke.mjs",
     "pwa-check": "node scripts/pwa-check.mjs",
     "serve:local": "vite build && tsx scripts/local-server.ts",
-    "e2e:orders": "node scripts/e2e-orders.mjs"
+    "e2e:orders": "node scripts/e2e-orders.mjs",
+    "push-check": "node scripts/push-check.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^8.1.0",
@@ -22,12 +23,14 @@
     "fflate": "^0.8.2",
     "qrcode-generator": "^1.4.4",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^4.3.4",
     "fake-indexeddb": "^6.0.0",
     "tsx": "^4.19.2",

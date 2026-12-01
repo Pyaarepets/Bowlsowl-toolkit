@@ -1,12 +1,14 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import Decimal from 'decimal.js';
 import type { KV } from './store';
+import { addSubscription, countSubscriptions, getVapid, hasSubscription, notifyOwner, removeSubscription, validSubscription, type PushEnv } from './push';
+import { money as fmtMoney } from './format';
 import {
   MAX_LINES, MAX_QTY, NEXT_STATUSES, buildUpiUri, isValidVpa, normalizePhone, normalizeUtr,
   type BusinessInfo, type CreateOrderRequest, type CustomerOrderView, type MenuItem, type Order, type OrderStatus, type PublicMenu,
 } from '../src/shared/ordering';
 
-export interface Env {
+export interface Env extends PushEnv {
   ADMIN_PIN?: string;
   ADMIN_SECRET?: string; // optional extra secret for signing owner tokens
   now?: () => number;
@@ -134,6 +136,8 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
     /* ---- public ---- */
     if (path === '/health' && method === 'GET') return json(200, { ok: true, ownerConfigured: !!env.ADMIN_PIN });
 
+    if (path === '/push/key' && method === 'GET') return json(200, { publicKey: (await getVapid(kv, env)).publicKey });
+
     if (path === '/menu' && method === 'GET') {
       const menu = (await kv.get<PublicMenu>('menu')) ?? DEFAULT_MENU;
       return json(200, { ...menu, items: menu.items.filter((i) => i.available) });
@@ -192,6 +196,13 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
         tokenHash: sha(token),
       };
       await kv.set(`orders/${id}`, order);
+      const summary = items.map((l) => `${l.qty}× ${l.name}`).join(', ');
+      await notifyOwner(kv, env, {
+        title: `🥣 New order ${fmtMoney(order.total)} – ${name}`,
+        body: `${summary}\nWaiting for payment · ${id}`,
+        tag: id,
+        url: '#/orders',
+      }).catch((e) => console.error(e));
       return json(201, { order: customerView(stripToken(order)), token });
     }
 
@@ -218,6 +229,12 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
         o.history.push({ at: now, status: 'payment_to_verify', by: 'customer', note: `UTR ${utr}` });
         await kv.set(`orders/${o.id}`, o);
         if (!prev) await kv.set(`utr/${utr}`, o.id);
+        await notifyOwner(kv, env, {
+          title: `💰 Payment to verify ${fmtMoney(o.total)} – ${o.customer.name}`,
+          body: `UTR ${utr}${o.duplicateUtrOf ? ` ⚠ already used on ${o.duplicateUtrOf}` : ''}\nCheck PhonePe, then confirm · ${o.id}`,
+          tag: o.id,
+          url: '#/orders',
+        }).catch((e) => console.error(e));
         return json(200, { order: customerView(stripToken(o)) });
       }
 
@@ -256,6 +273,26 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
         v.menu.updatedAt = now;
         await kv.set('menu', v.menu);
         return json(200, { ok: true, updatedAt: now, items: v.menu.items.length });
+      }
+
+      if (path === '/admin/push/subscribe' && method === 'POST') {
+        const r = await body<{ subscription?: unknown; label?: string }>();
+        if (!validSubscription(r?.subscription)) return fail(400, 'Invalid notification subscription');
+        const devices = await addSubscription(kv, r!.subscription as never, clean(r?.label, 60) || 'Phone', now);
+        return json(200, { ok: true, devices });
+      }
+      if (path === '/admin/push/unsubscribe' && method === 'POST') {
+        const r = await body<{ endpoint?: string }>();
+        if (r?.endpoint) await removeSubscription(kv, String(r.endpoint));
+        return json(200, { ok: true, devices: await countSubscriptions(kv) });
+      }
+      if (path === '/admin/push/status' && method === 'GET') {
+        const ep = url.searchParams.get('endpoint');
+        return json(200, { subscribed: ep ? await hasSubscription(kv, ep) : false, devices: await countSubscriptions(kv) });
+      }
+      if (path === '/admin/push/test' && method === 'POST') {
+        const r = await notifyOwner(kv, env, { title: '🔔 Bowl Sowl notifications are on', body: 'You will get an alert like this for every new order.', tag: 'test', url: '#/orders' });
+        return json(200, r);
       }
 
       if (path === '/admin/orders' && method === 'GET') {

@@ -10,7 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt', // ask before updating so an open form is never lost
       injectRegister: false,
-      includeAssets: ['icons/apple-touch-icon.png', 'icons/favicon-32.png', 'brand/wordmark.png'],
+      includeAssets: ['icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/badge-96.png', 'brand/wordmark.png'],
       manifest: {
         id: './',
         name: 'Bowl Sowl – Recipe Costing',
@@ -37,6 +37,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        importScripts: ['push-sw.js'],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
