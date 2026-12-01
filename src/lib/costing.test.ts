@@ -1,6 +1,6 @@
 import { Decimal } from './decimal';
 import {
-  batchUnitCost, changePct, costRecipe, toPerBowl, ingredientUnitCost, marginTable, profit, roundPrice, suggestedPrice, validateBatch,
+  batchUnitCost, changePct, costRecipe, fillUsable, needsContents, toPerBowl, ingredientUnitCost, marginTable, profit, roundPrice, suggestedPrice, validateBatch,
 } from './costing';
 import type { Ingredient, PurchaseBatch, Recipe } from '../types';
 import { buildCostContext } from '../db/repo';
@@ -56,6 +56,32 @@ describe('purchase validation', () => {
   it('rejects ml for a weighed ingredient without density', () => {
     expect(validateBatch(batch('m', '5', '1', 'l'), m).length).toBeGreaterThan(0);
     expect(validateBatch(batch('m', '5', '1', 'l'), ing('m', 'mass', '1.03'))).toEqual([]);
+  });
+});
+
+describe('optional usable quantity', () => {
+  const m = ing('m', 'mass');
+  const blank = (unit: PurchaseBatch['unit'], qty = '1') => ({ ...batch('m', '250', qty, unit), usableQuantity: '' });
+  it('empty usable = everything purchased is usable', () => {
+    expect(validateBatch(blank('kg'), m)).toEqual([]);
+    const f = fillUsable(blank('kg'), m);
+    expect([f.usableQuantity, f.usableUnit]).toEqual(['1', 'kg']);
+    expect(batchUnitCost(f, m).toString()).toBe('0.25'); // ₹250 / 1 kg = ₹0.25/g
+  });
+  it('keeps a filled usable quantity as entered', () => {
+    expect(fillUsable(batch('m', '60', '1', 'kg', '650', 'g'), m).usableQuantity).toBe('650');
+  });
+  it('piece bought but costed per gram: asks for grams, never guesses', () => {
+    expect(needsContents('piece', m)).toBe(true);
+    expect(needsContents('kg', m)).toBe(false);
+    expect(validateBatch(blank('piece'), m).join()).toMatch(/costed per g.*Pieces/);
+    expect(validateBatch({ ...blank('piece'), usableQuantity: '400', usableUnit: 'g' }, m)).toEqual([]);
+  });
+  it('piece bought and costed per piece: no contents needed', () => {
+    const p = ing('p', 'piece');
+    const b = { ...batch('p', '5', '1', 'piece'), usableQuantity: '' };
+    expect(validateBatch(b, p)).toEqual([]);
+    expect(batchUnitCost(fillUsable(b, p), p).toString()).toBe('5');
   });
 });
 

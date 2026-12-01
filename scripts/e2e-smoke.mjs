@@ -47,6 +47,23 @@ await page.getByText('Purchase price cannot be negative').first().waitFor();
 ok(true, 'negative price is rejected');
 await page.getByRole('button', { name: 'Cancel' }).click();
 
+// Piece purchase for a weighed ingredient: explains, and one tap switches to cost per piece
+await page.getByRole('button', { name: 'Add ingredient' }).click();
+await page.getByPlaceholder('Rolled Oats').fill('Coconut');
+await page.getByPlaceholder('Grains').fill('Fruits');
+await page.getByLabel('Purchase price').fill('5');
+await page.getByLabel('Purchased quantity').fill('1');
+await page.getByLabel('Purchase unit').selectOption('piece');
+await page.getByText('Total g you get').waitFor();
+ok(true, 'piece purchase on a per-gram ingredient asks for total grams');
+await page.getByRole('button', { name: 'cost per piece instead' }).click();
+await page.getByText('Usable quantity (optional)').waitFor();
+await page.getByText('Cost: ₹5.00/piece').waitFor();
+ok(true, 'one tap switches to cost per piece (₹5.00/piece), usable optional');
+await page.getByRole('button', { name: 'Save ingredient' }).click();
+await page.getByRole('heading', { name: 'Coconut' }).waitFor();
+ok(true, 'saved without entering usable quantity');
+
 // --- Load sample data for richer flows
 await page.goto(URL + '#/settings');
 await page.getByRole('button', { name: 'Delete all data' }).click();

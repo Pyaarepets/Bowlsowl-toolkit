@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Errors, Field, Modal, NumInput, Change } from './ui';
-import { ALL_UNITS, BASE_UNIT, DIMENSION_LABEL, STANDARD_UNIT, UNITS, isCompatible, unitsFor } from '../lib/units';
-import { batchUnitCost, changePct, validateBatch } from '../lib/costing';
+import { ALL_UNITS, BASE_UNIT, DIMENSION_LABEL, STANDARD_UNIT, UNITS, unitsFor } from '../lib/units';
+import { batchUnitCost, changePct, fillUsable, needsContents, validateBatch } from '../lib/costing';
 import { Decimal, unitMoney } from '../lib/decimal';
 import { today } from '../lib/csv';
 import { ValidationError, addPurchase, saveIngredient, updatePurchase } from '../db/repo';
@@ -27,18 +27,18 @@ export function costLabels(cost: Decimal | null, dim: Dimension) {
   };
 }
 
-function PurchaseFields({ value, onChange, dimension, density }: { value: BatchDraft; onChange: (b: BatchDraft) => void; dimension: Dimension; density?: string }) {
-  const [allUsable, setAllUsable] = useState(value.usableQuantity === '' || (value.usableQuantity === value.quantity && value.usableUnit === value.unit));
-  const sameKind = isCompatible(value.unit, dimension, density);
-  const useAll = allUsable && sameKind;
+function PurchaseFields({ value, onChange, dimension, density, onSwitchDimension }: {
+  value: BatchDraft; onChange: (b: BatchDraft) => void; dimension: Dimension; density?: string; onSwitchDimension?: (d: Dimension) => void;
+}) {
   const usableUnits = unitsFor(dimension, density);
+  const contentsNeeded = needsContents(value.unit, { dimension, density });
+  const base = BASE_UNIT[dimension];
+  const countDim: Dimension = value.unit === 'packet' ? 'packet' : 'piece';
 
   const set = (patch: Partial<BatchDraft>) => {
     const next = { ...value, ...patch };
-    if (allUsable && isCompatible(next.unit, dimension, density)) {
-      next.usableQuantity = next.quantity;
-      next.usableUnit = next.unit;
-    }
+    // While "usable" is empty, keep its unit in step with the purchase unit.
+    if (next.usableQuantity === '' && usableUnits.includes(next.unit)) next.usableUnit = next.unit;
     if (!usableUnits.includes(next.usableUnit)) next.usableUnit = BASE_UNIT[dimension];
     onChange(next);
   };
@@ -68,22 +68,34 @@ function PurchaseFields({ value, onChange, dimension, density }: { value: BatchD
       </Field>
       <Field
         group
-        label="Usable quantity"
-        required
+        label={contentsNeeded ? `Total ${base} you get` : 'Usable quantity (optional)'}
+        required={contentsNeeded}
         help={
-          sameKind ? (
-            <label className="row" style={{ gap: 6 }}>
-              <input type="checkbox" style={{ width: 'auto' }} checked={allUsable} onChange={(e) => { setAllUsable(e.target.checked); if (e.target.checked) onChange({ ...value, usableQuantity: value.quantity, usableUnit: value.unit }); }} />
-              Everything purchased is usable
-            </label>
+          contentsNeeded ? (
+            <span>
+              You bought {UNITS[value.unit].label}s, but this ingredient is costed per {base}, so the app needs to know how many {base} that gives.
+              {onSwitchDimension && (
+                <>
+                  {' '}Or{' '}
+                  <button type="button" className="btn sm" style={{ marginTop: 4 }} onClick={() => onSwitchDimension(countDim)}>
+                    cost per {UNITS[value.unit].label} instead
+                  </button>
+                </>
+              )}
+            </span>
           ) : (
-            `Enter the usable contents in ${usableUnits.map((u) => UNITS[u].label).join(' / ')}`
+            'Leave empty if everything is usable. Fill only if some is wasted, e.g. 1 kg banana → 650 g after peeling.'
           )
         }
       >
         <div className="input-group">
-          <NumInput value={value.usableQuantity} disabled={useAll} onChange={(v) => set({ usableQuantity: v })} placeholder="e.g. after peeling" aria-label="Usable quantity" />
-          <select value={value.usableUnit} disabled={useAll} onChange={(e) => set({ usableUnit: e.target.value as Unit })} aria-label="Usable unit">
+          <NumInput
+            value={value.usableQuantity}
+            onChange={(v) => set({ usableQuantity: v })}
+            placeholder={contentsNeeded ? `e.g. 120` : value.quantity ? `Same as purchased (${value.quantity} ${UNITS[value.unit].label})` : 'Same as purchased'}
+            aria-label="Usable quantity"
+          />
+          <select value={value.usableUnit} onChange={(e) => set({ usableUnit: e.target.value as Unit })} aria-label="Usable unit">
             {usableUnits.map((u) => (
               <option key={u} value={u}>
                 {UNITS[u].label}
@@ -106,11 +118,12 @@ function PurchaseFields({ value, onChange, dimension, density }: { value: BatchD
 }
 
 function liveCost(b: BatchDraft, dim: Dimension, density?: string): { cost: Decimal | null; errors: string[] } {
-  const ready = b.price !== '' && b.quantity !== '' && b.usableQuantity !== '';
+  const ready = b.price !== '' && b.quantity !== '';
   if (!ready) return { cost: null, errors: [] };
   const errors = validateBatch(b, { dimension: dim, density });
   if (errors.length) return { cost: null, errors };
-  return { cost: batchUnitCost({ ...b, id: '', ingredientId: '', createdAt: 0 }, { dimension: dim, density }), errors: [] };
+  const full = fillUsable(b, { dimension: dim, density });
+  return { cost: batchUnitCost({ ...full, id: '', ingredientId: '', createdAt: 0 }, { dimension: dim, density }), errors: [] };
 }
 
 /* ---------------- Add / edit ingredient ---------------- */
@@ -133,7 +146,8 @@ export function IngredientModal({ data, ingredient, onClose, onSaved }: { data: 
 
   const setDim = (d: Dimension) => {
     setForm({ ...form, dimension: d });
-    setBatch(emptyBatch(d));
+    // keep date/price/quantity/unit already typed; reset only the usable part
+    setBatch((b) => ({ ...b, usableQuantity: '', usableUnit: unitsFor(d).includes(b.unit) ? b.unit : BASE_UNIT[d] }));
   };
 
   const save = async () => {
@@ -200,7 +214,7 @@ export function IngredientModal({ data, ingredient, onClose, onSaved }: { data: 
               Record the first purchase now
             </label>
           </div>
-          {withPurchase && <PurchaseFields value={batch} onChange={setBatch} dimension={form.dimension} density={form.density} />}
+          {withPurchase && <PurchaseFields value={batch} onChange={setBatch} dimension={form.dimension} density={form.density} onSwitchDimension={setDim} />}
           {preview && <CostPreview cost={preview.cost} errors={preview.errors} dim={form.dimension} />}
         </>
       )}

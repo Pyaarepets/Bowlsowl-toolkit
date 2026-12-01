@@ -1,5 +1,5 @@
 import { db, uid } from './db';
-import { costRecipe, ingredientUnitCost, toPerBowl, validateBatch, type CostContext, type UnitCostResult } from '../lib/costing';
+import { costRecipe, fillUsable, ingredientUnitCost, toPerBowl, validateBatch, type CostContext, type UnitCostResult } from '../lib/costing';
 import { DEFAULT_SETTINGS } from '../types';
 import type { CostSnapshot, Ingredient, PurchaseBatch, Recipe, Settings } from '../types';
 
@@ -72,7 +72,7 @@ export async function saveIngredient(
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     });
-    if (firstPurchase) await db.purchases.add({ ...firstPurchase, id: uid(), ingredientId: id, createdAt: now });
+    if (firstPurchase) await db.purchases.add({ ...fillUsable(firstPurchase, data), id: uid(), ingredientId: id, createdAt: now });
   });
   await snapshotRecipesUsing(id);
   return id;
@@ -107,7 +107,7 @@ export async function addPurchase(b: Omit<PurchaseBatch, 'id' | 'createdAt'>): P
   const errors = validateBatch(b, ing);
   if (errors.length) throw new ValidationError(errors);
   const id = uid();
-  await db.purchases.add({ ...b, id, createdAt: Date.now() });
+  await db.purchases.add({ ...fillUsable(b, ing), id, createdAt: Date.now() });
   await snapshotRecipesUsing(b.ingredientId);
   return id;
 }
@@ -118,7 +118,7 @@ export async function updatePurchase(b: PurchaseBatch) {
   if (!ing) throw new ValidationError(['Ingredient not found']);
   const errors = validateBatch(b, ing);
   if (errors.length) throw new ValidationError(errors);
-  await db.purchases.put({ ...b, updatedAt: Date.now() });
+  await db.purchases.put({ ...fillUsable(b, ing), updatedAt: Date.now() });
   await snapshotRecipesUsing(b.ingredientId);
 }
 

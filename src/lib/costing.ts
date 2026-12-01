@@ -1,5 +1,5 @@
 import { Decimal, ZERO, parseDec } from './decimal';
-import { BASE_UNIT, UNITS, dimensionOf, toBase, UnitError } from './units';
+import { BASE_UNIT, UNITS, dimensionOf, isCompatible, toBase, UnitError } from './units';
 import type { CostLine, Ingredient, PurchaseBatch, Recipe, Settings, Unit } from '../types';
 
 /* ------------------------------------------------------------------ */
@@ -14,11 +14,35 @@ export function positive(v: string | undefined, label: string, errors: string[],
   return d;
 }
 
-export function validateBatch(b: Partial<PurchaseBatch>, ing: Pick<Ingredient, 'dimension' | 'density'>): string[] {
+/**
+ * Usable quantity is optional. When left empty and the purchase unit can be
+ * converted to the ingredient's unit, everything purchased counts as usable.
+ */
+export function fillUsable<T extends Partial<PurchaseBatch>>(b: T, ing: Pick<Ingredient, 'dimension' | 'density'>): T {
+  if (String(b.usableQuantity ?? '').trim() !== '') return b;
+  if (b.unit && UNITS[b.unit] && isCompatible(b.unit, ing.dimension, ing.density))
+    return { ...b, usableQuantity: b.quantity ?? '', usableUnit: b.unit };
+  return b;
+}
+
+/** True when the purchase is in pieces/packets but the ingredient is costed by weight/volume, so contents are needed. */
+export function needsContents(unit: PurchaseBatch['unit'] | undefined, ing: Pick<Ingredient, 'dimension' | 'density'>): boolean {
+  return !!unit && !!UNITS[unit] && !isCompatible(unit, ing.dimension, ing.density);
+}
+
+export function validateBatch(input: Partial<PurchaseBatch>, ing: Pick<Ingredient, 'dimension' | 'density'>): string[] {
+  const b = fillUsable(input, ing);
   const errors: string[] = [];
   if (!b.purchaseDate) errors.push('Purchase date is required');
   positive(b.price, 'Purchase price', errors, true);
   const q = positive(b.quantity, 'Purchased quantity', errors);
+  if (String(b.usableQuantity ?? '').trim() === '' && needsContents(b.unit, ing)) {
+    errors.push(
+      `You bought in ${UNITS[b.unit!].label}s but this ingredient is costed per ${BASE_UNIT[ing.dimension]}. ` +
+        `Enter how many ${BASE_UNIT[ing.dimension]} you get in total, or change "Measured & costed in" to ${b.unit === 'packet' ? 'Packets' : 'Pieces'}.`,
+    );
+    return errors;
+  }
   const u = positive(b.usableQuantity, 'Usable quantity', errors);
   if (!b.unit || !UNITS[b.unit]) errors.push('Purchase unit is required');
   if (!b.usableUnit || !UNITS[b.usableUnit]) errors.push('Usable unit is required');
