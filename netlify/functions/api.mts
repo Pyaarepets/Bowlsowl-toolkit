@@ -23,12 +23,6 @@ function blobsKV(): KV {
 }
 
 export default async (req: Request) =>
-  handle(req, blobsKV(), {
-    ADMIN_PIN: process.env.ADMIN_PIN,
-    ADMIN_SECRET: process.env.ADMIN_SECRET,
-    VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
-    VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
-    VAPID_SUBJECT: process.env.VAPID_SUBJECT,
-  });
+  handle(req, blobsKV(), { ADMIN_PIN: process.env.ADMIN_PIN, ADMIN_SECRET: process.env.ADMIN_SECRET });
 
 export const config = { path: '/api/*' };
