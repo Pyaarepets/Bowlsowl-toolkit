@@ -4,6 +4,7 @@ import { BASE_UNIT, STANDARD_UNIT, UNITS } from './units';
 import { dec, parseDec } from './decimal';
 import { download, toCsv, today, type Cell } from './csv';
 import type { Recipe } from '../types';
+import { NUTRIENTS, recipeNutrition } from './nutrition';
 
 const r2 = (d: { toFixed: (n: number) => string } | null | undefined) => (d ? d.toFixed(2) : '');
 const r4 = (d: { toFixed: (n: number) => string } | null | undefined) => (d ? d.toFixed(4) : '');
@@ -12,6 +13,7 @@ export function exportInventoryCsv(data: AppData) {
   const rows: Cell[][] = [[
     'Ingredient', 'Category', 'Supplier', 'Costed per', 'Current cost per base unit (₹)', 'Standard unit', 'Current cost per standard unit (₹)',
     'Costing method', 'Latest purchase date', 'Latest price (₹)', 'Latest qty', 'Latest unit', 'Latest usable qty', 'Usable unit', 'Purchases recorded', 'Notes',
+    'Nutrition per', ...NUTRIENTS.map((n) => `${n.label} (${n.unit})`),
   ]];
   for (const i of data.ingredients) {
     const uc = data.ctx.unitCosts.get(i.id)!;
@@ -23,6 +25,7 @@ export function exportInventoryCsv(data: AppData) {
       uc.method === 'wac' ? `Weighted average (${uc.batchesUsed})` : 'Latest',
       b?.purchaseDate, b?.price, b?.quantity, b ? UNITS[b.unit].label : '', b?.usableQuantity, b ? UNITS[b.usableUnit].label : '',
       data.purchases.filter((p) => p.ingredientId === i.id).length, i.notes,
+      i.nutrition ? `${i.nutrition.per} ${BASE_UNIT[i.dimension]}` : '', ...NUTRIENTS.map((n) => i.nutrition?.[n.key] ?? ''),
     ]);
   }
   download(`bowlsoul-inventory-${today()}.csv`, toCsv(rows));
@@ -40,27 +43,29 @@ export function exportPurchasesCsv(data: AppData) {
   download(`bowlsoul-purchase-history-${today()}.csv`, toCsv(rows));
 }
 
-function summaryRow(r: Recipe, c: RecipeCosting): Cell[] {
+function summaryRow(data: AppData, r: Recipe, c: RecipeCosting): Cell[] {
+  const n = recipeNutrition(r, data.ctx);
   const sp = parseDec(r.sellingPrice);
   const p = sp && c.complete ? profit(sp, c.totalCost, c.foodCost) : null;
   return [
     r.productName, r.variant, r.category, c.complete ? 'Yes' : 'NO – missing costs',
     r2(c.ingredientCost), r2(c.wastageCost), r2(c.packagingCost), r2(c.consumablesCost), r2(c.totalCost),
     r.sellingPrice, p ? r2(p.grossProfit) : '', p ? r2(p.grossMargin) : '', p ? r2(p.foodCostPct) : '',
+    ...NUTRIENTS.map((x) => (n.anyData ? (n.missing[x.key].length ? '≥' : '') + n.totals[x.key].toFixed(x.unit === 'kcal' ? 0 : 1) : '')),
   ];
 }
 
-const SUMMARY_HEAD = ['Product', 'Variant', 'Category', 'Cost complete', 'Ingredient cost / bowl (₹)', 'Wastage / bowl (₹)', 'Packaging / bowl (₹)', 'Consumables / bowl (₹)', 'Total direct cost / bowl (₹)', 'Selling price (₹)', 'Gross profit (₹)', 'Gross margin %', 'Food cost %'];
+const SUMMARY_HEAD = ['Product', 'Variant', 'Category', 'Cost complete', 'Ingredient cost / bowl (₹)', 'Wastage / bowl (₹)', 'Packaging / bowl (₹)', 'Consumables / bowl (₹)', 'Total direct cost / bowl (₹)', 'Selling price (₹)', 'Gross profit (₹)', 'Gross margin %', 'Food cost %', ...NUTRIENTS.map((n) => `${n.label} per bowl (${n.unit})`)];
 
 export function exportRecipesCsv(data: AppData) {
   const rows: Cell[][] = [SUMMARY_HEAD];
-  for (const r of data.recipes) rows.push(summaryRow(r, data.costings.get(r.id)!));
+  for (const r of data.recipes) rows.push(summaryRow(data, r, data.costings.get(r.id)!));
   download(`bowlsoul-recipe-costing-${today()}.csv`, toCsv(rows));
 }
 
 export function exportRecipeDetailCsv(data: AppData, r: Recipe) {
   const c = data.costings.get(r.id)!;
-  const rows: Cell[][] = [SUMMARY_HEAD, summaryRow(r, c), [], ['Section', 'Item', 'Quantity', 'Unit', 'Unit cost (₹)', 'Per', 'Line cost (₹)', 'Note']];
+  const rows: Cell[][] = [SUMMARY_HEAD, summaryRow(data, r, c), [], ['Section', 'Item', 'Quantity', 'Unit', 'Unit cost (₹)', 'Per', 'Line cost (₹)', 'Note']];
   for (const l of c.lines) rows.push(['Ingredient (per bowl)', l.name, l.quantity, l.unit, r4(l.unitCost), l.baseUnit, r2(l.cost), l.warning]);
   for (const l of c.packaging) rows.push(['Packaging (per bowl)', l.name, l.quantity, l.unit, r4(l.unitCost), l.baseUnit, r2(l.cost), l.warning]);
   for (const l of c.consumables) rows.push(['Consumable (per bowl)', l.name, l.quantity, l.unit, r4(l.unitCost), l.baseUnit, r2(l.cost), l.warning]);

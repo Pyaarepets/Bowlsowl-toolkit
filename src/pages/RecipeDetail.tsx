@@ -4,6 +4,8 @@ import type { AppData } from '../lib/useData';
 import { Icon, Logo } from '../components/Icon';
 import { Change, Metric, NumInput, Sparkline, Warnings, MarginBadge } from '../components/ui';
 import { CostBreakdown, wastageLabel } from '../components/RecipeCost';
+import { NutritionCard } from '../components/NutritionCard';
+import { recipeNutrition } from '../lib/nutrition';
 import { MARGIN_OPTIONS, ROUNDING_LABEL, changePct, marginTable, profit, roundPrice, suggestedPrice, type LineResult } from '../lib/costing';
 import { Decimal, dec, money, parseDec, pct, qty, unitMoney } from '../lib/decimal';
 import { fmtDate, fmtDateTime } from '../lib/csv';
@@ -115,6 +117,7 @@ export default function RecipeDetail({ id, data }: { id: string; data: AppData }
           <LinesTable title="Ingredients" rows={c.lines} note="per bowl" total={c.ingredientCost} />
           <LinesTable title="Packaging" rows={c.packaging} note="per bowl" total={c.packagingCost} />
           <LinesTable title="Direct consumables" rows={c.consumables} note="per bowl" total={c.consumablesCost} />
+          <NutritionCard n={recipeNutrition(r, data.ctx)} detailed />
 
           <div className="card">
             <div className="card-head"><h2>Selling price & margin</h2></div>

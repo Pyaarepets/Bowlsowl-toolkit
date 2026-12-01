@@ -10,6 +10,7 @@ import { fmtDate, today } from '../lib/csv';
 import { go } from '../lib/route';
 import { ValidationError, deleteIngredient, deletePurchase } from '../db/repo';
 import type { PurchaseBatch } from '../types';
+import { NUTRIENTS, hasNutrition, nutritionBasisLabel } from '../lib/nutrition';
 
 export default function IngredientDetail({ id, data }: { id: string; data: AppData }) {
   const ing = data.ctx.ingredients.get(id);
@@ -144,6 +145,25 @@ export default function IngredientDetail({ id, data }: { id: string; data: AppDa
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {usedIn.map((r) => <li key={r.id}><a href={'#/recipes/' + r.id}>{r.productName}</a>{r.variant && <span className="muted"> – {r.variant}</span>}</li>)}
               </ul>
+            )}
+          </div>
+          <div className="card">
+            <div className="card-head">
+              <h3>Nutrition</h3>
+              {hasNutrition(ing.nutrition) && <span className="small muted">{nutritionBasisLabel(ing)}</span>}
+              <div className="actions"><button className="btn sm" onClick={() => setEditing(true)}>{hasNutrition(ing.nutrition) ? 'Edit' : '+ Add'}</button></div>
+            </div>
+            {hasNutrition(ing.nutrition) ? (
+              <div className="nutri-tiles">
+                {NUTRIENTS.map((n) => (
+                  <div key={n.key} className={n.key === 'protein' || n.key === 'fiber' ? 'key' : ''}>
+                    <span>{n.label}</span>
+                    <b>{ing.nutrition![n.key] ? `${ing.nutrition![n.key]} ${n.unit}` : '—'}</b>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted small" style={{ margin: 0 }}>Add protein, fiber etc. from the pack label so recipes can show nutrition per bowl.</p>
             )}
           </div>
           {ing.notes && <div className="card"><h3 style={{ marginBottom: 8 }}>Notes</h3><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{ing.notes}</p></div>}

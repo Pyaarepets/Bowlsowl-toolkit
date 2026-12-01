@@ -3,6 +3,8 @@ import type { AppData } from '../lib/useData';
 import { Icon } from '../components/Icon';
 import { Errors, Field, NumInput, Warnings } from '../components/ui';
 import { CostBreakdown, wastageLabel } from '../components/RecipeCost';
+import { NutritionCard } from '../components/NutritionCard';
+import { recipeNutrition } from '../lib/nutrition';
 import { costRecipe, profit, ROUNDING_LABEL, toPerBowl, type LineResult } from '../lib/costing';
 import { money, parseDec, pct, unitMoney } from '../lib/decimal';
 import { BASE_UNIT, UNITS, unitsFor } from '../lib/units';
@@ -118,6 +120,7 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
 
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   const c = costRecipe({ ...d, id: '', createdAt: 0, updatedAt: 0 }, data.ctx);
+  const nut = recipeNutrition(d, data.ctx);
   const sp = parseDec(d.sellingPrice);
   const p = sp && sp.gt(0) ? profit(sp, c.totalCost, c.foodCost) : null;
 
@@ -253,6 +256,7 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
             )}
             <button className="btn primary" style={{ width: '100%', justifyContent: 'center', marginTop: 14 }} onClick={save} disabled={saving}>Save recipe</button>
           </div>
+          {d.lines.length > 0 && <NutritionCard n={nut} />}
         </div>
       </div>
     </>

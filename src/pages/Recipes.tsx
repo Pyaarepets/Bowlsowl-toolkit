@@ -6,6 +6,7 @@ import { profit } from '../lib/costing';
 import { money, parseDec } from '../lib/decimal';
 import { go } from '../lib/route';
 import { exportRecipesCsv } from '../lib/reports';
+import { fmtNutrient, recipeNutrition } from '../lib/nutrition';
 
 export function recipeProfit(data: AppData, id: string) {
   const r = data.recipes.find((x) => x.id === id)!;
@@ -70,6 +71,13 @@ export default function Recipes({ data }: { data: AppData }) {
                 <div className="title">{r.productName}</div>
                 {r.variant && <div className="small muted">{r.variant}</div>}
               </div>
+              {(() => {
+                const n = recipeNutrition(r, data.ctx);
+                if (!n.anyData) return null;
+                const pm = n.missing.protein.length ? '≥' : '';
+                const fm = n.missing.fiber.length ? '≥' : '';
+                return <div className="small muted">💪 {pm}{fmtNutrient(n.totals.protein, 'g')} protein · 🌾 {fm}{fmtNutrient(n.totals.fiber, 'g')} fiber · {n.missing.energy.length ? '≥' : ''}{fmtNutrient(n.totals.energy, 'kcal')}</div>;
+              })()}
               <div className="stats">
                 <div><span>Cost</span><b>{money(c.totalCost)}</b></div>
                 <div><span>Price</span><b>{r.sellingPrice ? money(parseDec(r.sellingPrice)) : '—'}</b></div>

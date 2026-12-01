@@ -1,6 +1,7 @@
 import { db, uid } from './db';
 import { costRecipe, fillUsable, ingredientUnitCost, toPerBowl, validateBatch, type CostContext, type UnitCostResult } from '../lib/costing';
 import { DEFAULT_SETTINGS } from '../types';
+import { cleanNutrition, validateNutrition } from '../lib/nutrition';
 import type { CostSnapshot, Ingredient, PurchaseBatch, Recipe, Settings } from '../types';
 
 export class ValidationError extends Error {
@@ -30,6 +31,7 @@ export function validateIngredient(i: Partial<Ingredient>): string[] {
     const d = Number(i.density);
     if (!(d > 0)) e.push('Density must be a positive number (grams per ml)');
   }
+  if (i.dimension) e.push(...validateNutrition(i.nutrition, i.dimension));
   return e;
 }
 
@@ -68,6 +70,7 @@ export async function saveIngredient(
       name,
       category: data.category.trim(),
       density: data.density || undefined,
+      nutrition: cleanNutrition(data.nutrition),
       id,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,

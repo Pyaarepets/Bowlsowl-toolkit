@@ -2,6 +2,11 @@
 export type Unit = 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'packet';
 export type Dimension = 'mass' | 'volume' | 'piece' | 'packet';
 
+export type NutrientKey = 'energy' | 'protein' | 'carbs' | 'sugar' | 'fat' | 'fiber';
+
+/** Values from the pack label, for `per` base units (e.g. per 100 g, per 100 ml, per 1 piece). */
+export type Nutrition = { per: string } & Partial<Record<NutrientKey, string>>;
+
 export interface Ingredient {
   id: string;
   name: string;
@@ -12,6 +17,8 @@ export interface Ingredient {
   /** Optional density in grams per ml. Only used to convert between mass and volume. */
   density?: string;
   notes?: string;
+  /** Optional nutrition per `per` base units, e.g. per 100 g. */
+  nutrition?: Nutrition;
   createdAt: number;
   updatedAt: number;
 }

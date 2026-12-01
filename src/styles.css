@@ -82,7 +82,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 96px; }
 .grid { display: grid; gap: 16px; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 .split { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
-@media (max-width: 960px) { .split { grid-template-columns: 1fr; } }
+@media (max-width: 960px) { .split { grid-template-columns: minmax(0, 1fr); } }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .spacer { flex: 1; }
@@ -250,3 +250,13 @@ tr.hl td { background: var(--green-50); }
 .toast .btn { border-color: transparent; }
 @media (max-width: 760px) { .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
 @media (display-mode: standalone) { body { overscroll-behavior-y: none; } }
+
+/* ---------- Nutrition ---------- */
+.nutri-box { background: var(--green-50); border: 1px solid var(--green-100); border-radius: 12px; padding: 12px; gap: 10px; }
+.nutri-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.nutri-tiles { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); }
+.nutri-tiles div { background: var(--cream); border-radius: 10px; padding: 8px 10px; }
+.nutri-tiles div.key { background: var(--green-100); }
+.nutri-tiles b { display: block; font-variant-numeric: tabular-nums; font-size: 1.05rem; color: var(--green-900); }
+.nutri-tiles span { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.stack > *, .grid > * { min-width: 0; }

@@ -35,6 +35,7 @@ Your data stays in that phone's app storage and is never uploaded. Use *Settings
 | Purchase price updates | New purchases are added as separate batches and old prices are never overwritten. You can see the previous and new price, with ▲ red for an increase and ▼ green for a decrease, plus price history and a trend chart. |
 | Recipe builder | Every recipe is **per bowl**. Pick each ingredient from saved inventory and type how many g/ml/pieces go into one bowl; the app prices it from what you paid. |
 | Product costing | Ingredients, wastage (% or ₹), packaging (bowl, lid, spoon, tissue, carry bag, sticker: linked to inventory or a manual cost), consumables, and the total direct cost per bowl and for multiple bowls. |
+| Nutrition | Optional label values per ingredient (energy, protein, carbs, sugar, fat, fiber per 100 g / 100 ml / piece). Every recipe shows nutrition **per bowl** from the grams/ml used. Ingredients without data are flagged and their totals shown as “≥”, never assumed zero. |
 | Pricing | Gross profit, gross margin, food cost % and markup (shown separately). Suggested prices for 40–65% margins, rounded **up** to ₹79/₹89/₹99… (or ₹5 / ₹10), with the actual margin after rounding. |
 | Dashboard | Totals, average/highest/lowest recipe cost, highest-cost ingredient, top margins, recent price changes, recipe search and filter. |
 | Reports | Printable recipe cost sheets. CSV export of inventory, recipe costing, purchase history and cost history. Recipe cost over time. |

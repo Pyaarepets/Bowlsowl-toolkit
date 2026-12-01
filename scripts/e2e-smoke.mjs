@@ -31,8 +31,13 @@ await page.getByLabel('Purchased quantity').fill('1');
 await page.getByLabel('Purchase unit').selectOption('kg');
 await page.getByText('Cost: ₹0.2000/g').waitFor();
 ok(true, 'live cost preview ₹0.2000/g for ₹200/1 kg');
+await page.getByRole('button', { name: /Add nutrition/ }).click();
+await page.getByLabel('Protein per').fill('13');
+await page.getByLabel('Fiber per').fill('10');
 await page.getByRole('button', { name: 'Save ingredient' }).click();
 await page.getByRole('heading', { name: 'Test Oats' }).waitFor();
+const tiles = await page.locator('.nutri-tiles').innerText();
+ok(tiles.includes('13 g') && tiles.includes('10 g'), 'nutrition saved on ingredient (protein 13 g, fiber 10 g per 100 g)');
 ok(await page.getByText('₹0.2000').first().isVisible(), 'ingredient detail shows cost per gram');
 
 // Validation: negative price rejected
@@ -120,6 +125,10 @@ await page.getByRole('button', { name: 'Save recipe' }).first().click();
 await page.getByRole('heading', { name: 'Mini Oats Cup' }).waitFor();
 // per bowl: oats WAC (185+200)/2000 = 0.1925/g ×100 = 19.25 ; chia 0.72×25 = 18 → 37.25 ; +10% = 40.975 ; bowl 6 → 46.975
 ok(!(await page.getByText('Number of servings').count()), 'no servings field – recipe is per bowl');
+// sample label values: oats 13 g protein/100 g ×100 g = 13 ; chia 17 g/100 g ×25 g = 4.25 → 17.25 g
+await page.getByText('Nutrition per bowl').waitFor();
+const protein = await page.locator('.nutri-tiles div', { hasText: 'Protein' }).first().innerText();
+ok(protein.includes('17.3 g'), `nutrition per bowl: ${protein.replace(/\n/g, ' ')} (expected 17.3 g)`);
 const c = await page.locator('.metric.accent .value').innerText();
 ok(c.includes('46.98'), `new recipe cost/bowl = ${c} (expected ₹46.98)`);
 ok(await page.getByText('Suggested selling prices').isVisible(), 'margin table visible');

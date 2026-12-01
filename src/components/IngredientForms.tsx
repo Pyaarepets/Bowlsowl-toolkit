@@ -5,7 +5,8 @@ import { batchUnitCost, changePct, fillUsable, needsContents, validateBatch } fr
 import { Decimal, unitMoney } from '../lib/decimal';
 import { today } from '../lib/csv';
 import { ValidationError, addPurchase, saveIngredient, updatePurchase } from '../db/repo';
-import type { Dimension, Ingredient, PurchaseBatch, Unit } from '../types';
+import { NUTRIENTS, hasNutrition } from '../lib/nutrition';
+import type { Dimension, Ingredient, Nutrition, PurchaseBatch, Unit } from '../types';
 import type { AppData } from '../lib/useData';
 
 export const DEFAULT_CATEGORIES = ['Grains', 'Dairy', 'Fruits', 'Nuts', 'Seeds', 'Spreads', 'Sweeteners', 'Toppings', 'Packaging', 'Consumables', 'Other'];
@@ -137,6 +138,9 @@ export function IngredientModal({ data, ingredient, onClose, onSaved }: { data: 
     density: ingredient?.density ?? '',
     notes: ingredient?.notes ?? '',
   });
+  const defaultPer = (d: Dimension) => (d === 'mass' || d === 'volume' ? '100' : '1');
+  const [nutrition, setNutrition] = useState<Nutrition>(() => ingredient?.nutrition ?? { per: defaultPer(form.dimension) });
+  const [showNutrition, setShowNutrition] = useState(hasNutrition(ingredient?.nutrition));
   const [withPurchase, setWithPurchase] = useState(!ingredient);
   const [batch, setBatch] = useState<BatchDraft>(emptyBatch(form.dimension));
   const [errors, setErrors] = useState<string[]>([]);
@@ -146,6 +150,7 @@ export function IngredientModal({ data, ingredient, onClose, onSaved }: { data: 
 
   const setDim = (d: Dimension) => {
     setForm({ ...form, dimension: d });
+    if (!hasNutrition(nutrition)) setNutrition((n) => ({ ...n, per: defaultPer(d) }));
     // keep date/price/quantity/unit already typed; reset only the usable part
     setBatch((b) => ({ ...b, usableQuantity: '', usableUnit: unitsFor(d).includes(b.unit) ? b.unit : BASE_UNIT[d] }));
   };
@@ -154,7 +159,7 @@ export function IngredientModal({ data, ingredient, onClose, onSaved }: { data: 
     setSaving(true);
     try {
       const id = await saveIngredient(
-        { ...form, id: ingredient?.id, supplier: form.supplier || undefined, notes: form.notes || undefined },
+        { ...form, id: ingredient?.id, supplier: form.supplier || undefined, notes: form.notes || undefined, nutrition },
         withPurchase ? { ...batch, supplier: batch.supplier || form.supplier || undefined } : undefined,
       );
       onSaved?.(id);
@@ -200,6 +205,31 @@ export function IngredientModal({ data, ingredient, onClose, onSaved }: { data: 
           <Field label="Density (g per ml)" help="Optional. Only needed to use ml for a weighed item (or g for a liquid). Milk ≈ 1.03, honey ≈ 1.42.">
             <NumInput value={form.density} onChange={(v) => setForm({ ...form, density: v })} placeholder="not set" />
           </Field>
+        )}
+        <div className="field full">
+          <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setShowNutrition((v) => !v)}>
+            {showNutrition ? '− Hide nutrition' : '+ Add nutrition (protein, fiber…) from pack label'}
+          </button>
+        </div>
+        {showNutrition && (
+          <div className="field full nutri-box">
+            <div className="row" style={{ gap: 6 }}>
+              <span className="small"><b>Nutrition</b> – values per</span>
+              <div style={{ width: 90 }}>
+                <NumInput value={nutrition.per} onChange={(v) => setNutrition({ ...nutrition, per: v })} aria-label="Nutrition per quantity" />
+              </div>
+              <span className="small"><b>{BASE_UNIT[form.dimension]}</b> (copy from the label, e.g. per 100 g)</span>
+            </div>
+            <div className="nutri-grid">
+              {NUTRIENTS.map((n) => (
+                <label key={n.key} className="field">
+                  <span>{n.label} ({n.unit})</span>
+                  <NumInput value={nutrition[n.key] ?? ''} onChange={(v) => setNutrition({ ...nutrition, [n.key]: v })} placeholder="—" aria-label={`${n.label} per`} />
+                </label>
+              ))}
+            </div>
+            <small className="help">Fill only what you know. Recipes will calculate nutrition per bowl from the grams/ml you use.</small>
+          </div>
         )}
         <Field label="Notes" full>
           <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional" />

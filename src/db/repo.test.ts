@@ -75,6 +75,12 @@ describe('repository', () => {
     expect((await db.purchases.get(b.id))!.price).toBe('210');
   });
 
+  it('saves nutrition and rejects impossible label values', async () => {
+    const id = await saveIngredient({ name: 'Chia', category: 'Seeds', dimension: 'mass', nutrition: { per: '100', protein: '17', fiber: '34', fat: '' } });
+    expect((await db.ingredients.get(id))!.nutrition).toEqual({ per: '100', protein: '17', fiber: '34' });
+    await expect(saveIngredient({ name: 'Bad', category: 'Seeds', dimension: 'mass', nutrition: { per: '100', protein: '170' } })).rejects.toThrow(/cannot be more than/);
+  });
+
   it('prevents deleting an ingredient used in a recipe', async () => {
     const { oats } = await seed();
     await expect(deleteIngredient(oats)).rejects.toThrow(/Used in recipe/);
