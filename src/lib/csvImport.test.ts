@@ -68,7 +68,8 @@ describe('CSV import', () => {
     expect(await costs()).toEqual(before);
     const ingAfter = (await db.ingredients.toArray()).map(({ id: _i, createdAt: _c, updatedAt: _u, ...rest }) => rest).sort((a, b) => a.name.localeCompare(b.name));
     // supplier default is not part of purchase rows; everything else (category, dimension, density, nutrition) must match
-    expect(ingAfter.map(({ supplier: _s, ...r }) => r)).toEqual(ingBefore.map(({ supplier: _s, ...r }) => r));
+    // supplier default and the internal 'sample' tag are not part of purchase rows; everything else must match
+    expect(ingAfter.map(({ supplier: _s, sample: _x, ...r }) => r)).toEqual(ingBefore.map(({ supplier: _s, sample: _x, ...r }) => r));
   });
 
   it('importing the same file twice adds nothing (no duplicates)', async () => {

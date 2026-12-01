@@ -19,6 +19,8 @@ export interface Ingredient {
   notes?: string;
   /** Optional nutrition per `per` base units, e.g. per 100 g. */
   nutrition?: Nutrition;
+  /** Created by "Load sample data" (removable with "Remove sample data"). */
+  sample?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -81,6 +83,8 @@ export interface Recipe {
   onMenu?: boolean;
   /** Short description shown to customers. */
   menuDescription?: string;
+  /** Created by "Load sample data". */
+  sample?: boolean;
   createdAt: number;
   updatedAt: number;
 }

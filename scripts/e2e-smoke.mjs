@@ -79,6 +79,7 @@ ok(true, 'sample data loaded');
 
 await page.goto(URL + '#/dashboard');
 await page.getByText('Average recipe cost').waitFor();
+ok(await page.getByText("You're looking at sample data").isVisible(), 'dashboard shows "Remove sample data" banner');
 await shot('dashboard');
 
 // --- Recipe detail: Classic PB Overnight Oats
@@ -192,6 +193,24 @@ const [tpl] = await Promise.all([page.waitForEvent('download'), page.getByRole('
 const tplText = (await import('node:fs')).readFileSync(await tpl.path(), 'utf8');
 ok(tpl.suggestedFilename() === 'bowl-sowl-import-template.csv' && tplText.includes('Rolled Oats') && tplText.includes('EXAMPLE'), 'template downloads with my ingredients pre-filled');
 await page.locator('.modal-foot').getByRole('button', { name: 'Close' }).click();
+
+// --- Remove sample data (load it again first)
+await page.goto(URL + '#/settings');
+await page.getByRole('button', { name: 'Delete all data' }).click();
+await page.getByText('All data deleted.').waitFor();
+await page.getByRole('button', { name: 'Load sample data' }).click();
+await page.getByText('Sample Bowl Sowl data loaded.').waitFor();
+await page.goto(URL + '#/dashboard');
+let removedMsg = '';
+page.once('dialog', () => {}); // confirm (auto-accepted by the global handler)
+const gotAlert = new Promise((res) => page.on('dialog', (d) => { if (d.type() === 'alert') { removedMsg = d.message(); res(); } }));
+await page.getByRole('button', { name: 'Remove sample data' }).click();
+await gotAlert;
+ok(/Removed 2 recipes and 12 ingredients/.test(removedMsg), `confirmation: "${removedMsg}"`);
+await page.getByText('Welcome to Bowl Sowl Costing').waitFor();
+await page.goto(URL + '#/ingredients');
+await page.getByText('No ingredients yet').waitFor();
+ok(true, 'Remove sample data clears the sample recipes and ingredients');
 
 // --- Mobile layout
 const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });

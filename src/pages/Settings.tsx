@@ -6,6 +6,7 @@ import { ROUNDING_LABEL } from '../lib/costing';
 import { download, today } from '../lib/csv';
 import { clearAll, exportBackup, importBackup, saveSettings } from '../db/repo';
 import { loadSampleData } from '../db/sample';
+import { RemoveSampleData } from '../components/SampleData';
 import { InstallCard } from '../components/PwaPrompts';
 import { OnlineOrderingCard } from '../components/OnlineOrdering';
 import type { ServerState } from '../lib/ownerSync';
@@ -95,6 +96,7 @@ export default function SettingsPage({ data, server }: { data: AppData; server: 
             <button className="btn" disabled={data.ingredients.length > 0} onClick={() => loadSampleData().then(() => setMsg({ kind: 'info', text: 'Sample Bowl Sowl data loaded.' })).catch((e) => setMsg({ kind: 'error', text: e.message }))}>
               Load sample data
             </button>
+            <RemoveSampleData data={data} />
             <button
               className="btn danger"
               onClick={async () => {
@@ -107,7 +109,7 @@ export default function SettingsPage({ data, server }: { data: AppData; server: 
               <Icon name="trash" /> Delete all data
             </button>
           </div>
-          <p className="small muted">Sample data can only be loaded into an empty app.</p>
+          <p className="small muted">Sample data can only be loaded into an empty app. “Remove sample data” deletes only the sample recipes and ingredients – never your own.</p>
         </div>
 
         <div className="card">

@@ -1,6 +1,6 @@
 import { db } from './db';
 import { addPurchase, saveIngredient, saveRecipe } from './repo';
-import type { Dimension, Nutrition, Unit } from '../types';
+import type { Dimension, Ingredient, Nutrition, Recipe, Unit } from '../types';
 
 function daysAgo(n: number) {
   const d = new Date();
@@ -21,6 +21,7 @@ interface S {
   nutrition?: Nutrition;
 }
 
+const SAMPLE_SUPPLIER = 'Local supplier';
 const SAMPLE: S[] = [
   { name: 'Rolled Oats', category: 'Grains', dimension: 'mass', price: '200', qty: '1', unit: 'kg', history: [{ price: '185', days: 40 }], nutrition: { per: '100', energy: '389', protein: '13', carbs: '67', sugar: '1', fat: '7', fiber: '10' } },
   { name: 'Milk', category: 'Dairy', dimension: 'volume', price: '70', qty: '1', unit: 'l', history: [{ price: '66', days: 30 }], nutrition: { per: '100', energy: '58', protein: '3.1', carbs: '4.7', sugar: '4.7', fat: '3', fiber: '0' } },
@@ -44,7 +45,7 @@ export async function loadSampleData() {
     const hist = s.history ?? [];
     const first = hist[0];
     ids[s.name] = await saveIngredient(
-      { name: s.name, category: s.category, dimension: s.dimension, supplier: 'Local supplier', nutrition: s.nutrition },
+      { name: s.name, category: s.category, dimension: s.dimension, supplier: SAMPLE_SUPPLIER, nutrition: s.nutrition, sample: true },
       first
         ? { purchaseDate: daysAgo(first.days), price: first.price, quantity: s.qty, unit: s.unit, usableQuantity: s.usable ?? s.qty, usableUnit }
         : { purchaseDate: daysAgo(3), price: s.price, quantity: s.qty, unit: s.unit, usableQuantity: s.usable ?? s.qty, usableUnit },
@@ -62,6 +63,7 @@ export async function loadSampleData() {
   }
   const pack = (name: string) => ({ id: crypto.randomUUID(), name, ingredientId: ids[name], quantity: '1', unit: 'piece' as Unit });
   await saveRecipe({
+    sample: true,
     productName: 'Classic PB Overnight Oats',
     category: 'Overnight Oats',
     variant: 'Regular',
@@ -84,6 +86,7 @@ export async function loadSampleData() {
     consumables: [{ id: crypto.randomUUID(), name: 'Gloves & cling film', quantity: '1', manualUnitCost: '0.50' }],
   });
   await saveRecipe({
+    sample: true,
     productName: 'Chocolate Banana Oats',
     category: 'Overnight Oats',
     variant: 'Regular',
@@ -102,5 +105,51 @@ export async function loadSampleData() {
     ],
     packaging: ['Bowl 500 ml', 'Bowl Lid', 'Wooden Spoon', 'Carry Bag'].map(pack),
     consumables: [],
+  });
+}
+
+const SAMPLE_RECIPES = ['Classic PB Overnight Oats', 'Chocolate Banana Oats'];
+
+/**
+ * Find sample records. Newer sample data carries `sample: true`; older sample data (loaded before
+ * that flag existed) is recognised by its exact sample name + "Local supplier", and sample recipes
+ * only if every ingredient they use is itself sample data – so the owner's own data is never matched.
+ */
+export function findSampleData(ingredients: Ingredient[], recipes: Recipe[]) {
+  const names = new Set(SAMPLE.map((s) => s.name));
+  const ings = ingredients.filter((i) => i.sample || (names.has(i.name) && i.supplier === SAMPLE_SUPPLIER));
+  const ingIds = new Set(ings.map((i) => i.id));
+  const recs = recipes.filter(
+    (r) =>
+      r.sample ||
+      (SAMPLE_RECIPES.includes(r.productName) &&
+        [...r.lines, ...r.packaging, ...r.consumables].every((l) => !l.ingredientId || ingIds.has(l.ingredientId))),
+  );
+  return { ingredients: ings, recipes: recs };
+}
+
+/** Remove sample data. Sample ingredients still used by the owner's own recipes are kept. */
+export async function removeSampleData(): Promise<{ recipes: number; ingredients: number; kept: string[] }> {
+  return db.transaction('rw', [db.ingredients, db.purchases, db.recipes, db.snapshots], async () => {
+    const found = findSampleData(await db.ingredients.toArray(), await db.recipes.toArray());
+    const removeRecipeIds = new Set(found.recipes.map((r) => r.id));
+    for (const id of removeRecipeIds) {
+      await db.snapshots.where('recipeId').equals(id).delete();
+      await db.recipes.delete(id);
+    }
+    const remaining = (await db.recipes.toArray()).filter((r) => !removeRecipeIds.has(r.id));
+    const used = new Set(remaining.flatMap((r) => [...r.lines, ...r.packaging, ...r.consumables].map((l) => l.ingredientId).filter(Boolean)));
+    const kept: string[] = [];
+    let ingredients = 0;
+    for (const i of found.ingredients) {
+      if (used.has(i.id)) {
+        kept.push(i.name);
+        continue;
+      }
+      await db.purchases.where('ingredientId').equals(i.id).delete();
+      await db.ingredients.delete(i.id);
+      ingredients++;
+    }
+    return { recipes: removeRecipeIds.size, ingredients, kept };
   });
 }

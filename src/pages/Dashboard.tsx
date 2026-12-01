@@ -9,6 +9,7 @@ import { fmtDate } from '../lib/csv';
 import { go } from '../lib/route';
 import { recipeProfit } from './Recipes';
 import { loadSampleData } from '../db/sample';
+import { RemoveSampleData } from '../components/SampleData';
 
 export default function Dashboard({ data }: { data: AppData }) {
   const [q, setQ] = useState('');
@@ -77,6 +78,7 @@ export default function Dashboard({ data }: { data: AppData }) {
           <button className="btn primary" onClick={() => go('recipes/new')}><Icon name="plus" /> Recipe</button>
         </div>
       </div>
+      <RemoveSampleData data={data} banner />
       {missing.length > 0 && <div className="alert warn">⚠ Missing purchase cost: {missing.map((m) => m.name).join(', ')}</div>}
 
       <div className="metrics">
