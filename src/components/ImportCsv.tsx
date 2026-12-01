@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { Modal } from './ui';
 import { Icon } from './Icon';
-import { EXCEL_HELP, ImportError, buildImportPlan, type ImportPlan } from '../lib/csvImport';
+import { EXCEL_HELP, ImportError, buildImportPlan, buildImportPlanFromRows, type ImportPlan } from '../lib/csvImport';
+import { readXlsx } from '../lib/xlsx';
 import { applyImportPlan } from '../db/repo';
 import { downloadImportTemplate } from '../lib/reports';
 import type { AppData } from '../lib/useData';
@@ -19,10 +20,18 @@ export function ImportCsvButton({ data }: { data: AppData }) {
   const read = async (f: File) => {
     setError(''); setDone(''); setPlan(null); setFileName(f.name); setOpen(true);
     try {
-      if (/\.(xlsx|xls|numbers|ods)$/i.test(f.name)) throw new ImportError(EXCEL_HELP);
-      setPlan(buildImportPlan(await f.text(), data.ingredients, data.purchases));
+      if (/\.(xls|numbers|ods)$/i.test(f.name)) throw new ImportError(EXCEL_HELP);
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // .xlsx files are zip archives
+      if (isZip || /\.xlsx$/i.test(f.name)) {
+        let rows: string[][];
+        try { rows = readXlsx(bytes); } catch (e) { throw new ImportError((e as Error).message); }
+        setPlan(buildImportPlanFromRows(rows, data.ingredients, data.purchases));
+      } else {
+        setPlan(buildImportPlan(new TextDecoder('utf-8').decode(bytes), data.ingredients, data.purchases));
+      }
     } catch (e) {
-      setError(e instanceof ImportError ? e.message : 'Could not read this file. Is it a .csv file?');
+      setError(e instanceof ImportError ? e.message : 'Could not read this file. Use a .csv or .xlsx file.');
     }
   };
 
@@ -45,12 +54,12 @@ export function ImportCsvButton({ data }: { data: AppData }) {
 
   return (
     <>
-      <button className="btn" onClick={() => input.current?.click()}><Icon name="upload" /> Import CSV</button>
-      <input ref={input} type="file" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" hidden aria-label="CSV file"
+      <button className="btn" onClick={() => input.current?.click()}><Icon name="upload" /> Import CSV / Excel</button>
+      <input ref={input} type="file" accept=".csv,.xlsx,text/csv,text/comma-separated-values,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="CSV file"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) read(f); e.target.value = ''; }} />
       {open && (
         <Modal
-          title="Import ingredients from CSV"
+          title="Import ingredients"
           onClose={close}
           footer={
             done ? <button className="btn primary" onClick={close}>Done</button> : (
@@ -150,8 +159,8 @@ export function TemplateButton({ data }: { data: AppData }) {
                 : <>Add one row per purchase.</>}
               {' '}Rows starting with <b>EXAMPLE</b> are ignored – keep or delete them.
             </li>
-            <li>Save as <b>CSV</b>: Excel → File → Save As → <i>CSV UTF-8 (Comma delimited)</i>. Google Sheets → File → Download → <i>.csv</i>.</li>
-            <li>Come back here → <b>Import CSV</b> → check the preview → Import.</li>
+            <li>Save it as normal – <b>.xlsx</b> (Excel) or <b>.csv</b> both work.</li>
+            <li>Come back here → <b>Import CSV / Excel</b> → check the preview → Import.</li>
           </ol>
           <div className="section-title">Columns</div>
           <div className="guide">

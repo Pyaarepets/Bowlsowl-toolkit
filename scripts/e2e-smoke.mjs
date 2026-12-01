@@ -160,7 +160,7 @@ await page.getByText('All data deleted.').waitFor();
 await page.goto(URL + '#/ingredients');
 await page.getByText('No ingredients yet').waitFor();
 await page.locator('input[aria-label="CSV file"]').setInputFiles({ name: 'bowl-sowl-purchase-history.csv', mimeType: 'text/csv', buffer: (await import('node:fs')).readFileSync(csvPath) });
-await page.getByText('Import ingredients from CSV').waitFor();
+await page.getByText('Import ingredients', { exact: true }).waitFor();
 const newIng = await page.locator('.modal .metric').first().locator('.value').innerText();
 ok(Number(newIng) === ingCount, `import preview: ${newIng} new ingredients (expected ${ingCount})`);
 await page.locator('.modal-foot .btn.primary').click();
@@ -171,6 +171,19 @@ await page.locator('input[aria-label="CSV file"]').setInputFiles({ name: 'again.
 await page.getByText('Everything in this file is already in the app').waitFor();
 ok(true, 're-importing the same CSV adds nothing (no duplicates)');
 await page.getByRole('button', { name: 'Cancel' }).click();
+
+// --- Excel (.xlsx) import, e.g. a file re-saved on a phone
+await page.goto(URL + '#/settings');
+await page.getByRole('button', { name: 'Delete all data' }).click();
+await page.getByText('All data deleted.').waitFor();
+await page.goto(URL + '#/ingredients');
+await page.locator('input[aria-label="CSV file"]').setInputFiles(new globalThis.URL('../src/lib/__fixtures__/inventory-from-phone.xlsx', import.meta.url).pathname);
+await page.getByText('Import ingredients', { exact: true }).waitFor();
+ok((await page.locator('.modal .metric').first().locator('.value').innerText()) === '5', 'Excel .xlsx file previews 5 ingredients');
+await page.locator('.modal-foot .btn.primary').click();
+await page.getByText(/✓ Imported/).waitFor();
+await page.getByRole('button', { name: 'Done' }).click();
+ok((await page.locator('table tbody tr').count()) === 5, 'ingredients restored from Excel file');
 
 // --- Template download
 await page.getByRole('button', { name: 'Template' }).click();

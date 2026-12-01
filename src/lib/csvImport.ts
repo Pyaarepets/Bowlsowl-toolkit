@@ -31,9 +31,13 @@ export function parseCsv(text: string): string[][] {
     } else cell += ch;
   }
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
-  // undo the export's formula-injection guard ('=x → =x) and trim
+  return cleanRows(rows);
+}
+
+/** Trim cells, undo the export's formula-injection guard ('=x → =x) and drop empty rows. */
+export function cleanRows(rows: string[][]): string[][] {
   return rows
-    .map((r) => r.map((c) => c.trim().replace(/^'(?=[=+\-@])/, '')))
+    .map((r) => r.map((c) => String(c ?? '').trim().replace(/^'(?=[=+\-@])/, '')))
     .filter((r) => r.some((c) => c !== ''));
 }
 
@@ -71,6 +75,11 @@ export function parseDate(s: string): string | null {
   if (!v) return null;
   let y: number, m: number, d: number;
   let r: RegExpMatchArray | null;
+  // Excel stores dates as day numbers since 1899-12-30 (e.g. 46357 = 2026-12-01)
+  if (/^\d{5}(\.\d+)?$/.test(v) && +v >= 20000 && +v <= 80000) {
+    const dt = new Date(Date.UTC(1899, 11, 30) + Math.floor(+v) * 86400000);
+    return dt.toISOString().slice(0, 10);
+  }
   if ((r = v.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?$/))) [y, m, d] = [+r[1], +r[2], +r[3]];
   else if ((r = v.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/))) [d, m, y] = [+r[1], +r[2], +r[3]];
   else if ((r = v.match(/^(\d{1,2})[ -]([A-Za-z]{3})[A-Za-z]*,?[ -](\d{2}|\d{4})$/))) {
@@ -115,7 +124,14 @@ const ALIASES: Record<Field, string[]> = {
 };
 
 /** "Price (₹)" → "price", "Energy (kcal)" → "energy". */
-const normHeader = (h: string) => h.toLowerCase().replace(/\(.*?\)/g, '').replace(/[₹:*]/g, '').replace(/\s+/g, ' ').trim();
+const normHeader = (h: string) =>
+  h
+    .replace(/^(\ufeff|ï»¿|\u00ef\u00bb\u00bf)+/, '') // BOM, also when an app decoded it wrongly
+    .toLowerCase()
+    .replace(/\(.*?\)/g, '') // "(₹)", "(g)", or a garbled "(â‚¹)"
+    .replace(/[^a-z0-9& /-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 export interface PlannedIngredient {
   key: string; // lower-case name
@@ -146,11 +162,15 @@ function purchaseKey(b: Pick<PurchaseBatch, 'purchaseDate' | 'price' | 'quantity
 }
 
 export const EXCEL_HELP =
-  'This is an Excel (.xlsx) file, not CSV. In Excel: File → Save As → "CSV UTF-8 (Comma delimited)". In Google Sheets: File → Download → Comma-separated values (.csv).';
+  'This file type can\'t be read. Use .xlsx or .csv: in Excel choose File → Save As → Excel Workbook (.xlsx) or CSV UTF-8. In Google Sheets: File → Download → .xlsx or .csv.';
 
 export function buildImportPlan(text: string, existing: Ingredient[], existingPurchases: PurchaseBatch[]): ImportPlan {
   if (text.startsWith('PK\u0003\u0004') || text.startsWith('\u00d0\u00cf\u0011\u00e0') || text.startsWith('\ufffd\ufffd\u0011\ufffd')) throw new ImportError(EXCEL_HELP);
-  const rows = parseCsv(text);
+  return buildImportPlanFromRows(parseCsv(text), existing, existingPurchases);
+}
+
+export function buildImportPlanFromRows(input: string[][], existing: Ingredient[], existingPurchases: PurchaseBatch[]): ImportPlan {
+  const rows = cleanRows(input);
   if (rows.length < 2) throw new ImportError('The file is empty or has only a header row.');
   const head = rows[0].map(normHeader);
   const col = {} as Record<Field, number>;
