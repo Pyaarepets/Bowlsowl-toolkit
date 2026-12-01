@@ -9,6 +9,7 @@ import { publishNow, useMenuSyncState, ordersStore, type ServerState } from '../
 import { saveSettings } from '../db/repo';
 import { isValidVpa } from '../shared/ordering';
 import { fmtDateTime } from '../lib/csv';
+import { PushCard } from './PushCard';
 
 export function customerLink() {
   return `${location.origin}${location.pathname}#/order`;
@@ -126,6 +127,7 @@ export function OnlineOrderingCard({ data, server }: { data: AppData; server: Se
         {loggedIn && <div className="actions"><button className="btn sm ghost" onClick={() => { ownerToken.clear(); ordersStore.set({ orders: [] }); }}>Log out this phone</button></div>}
       </div>
       <OnlineStatus data={data} server={server} />
+      <PushCard />
       <div className="form-grid" style={{ marginTop: 12 }}>
         <Field label="UPI ID for payments" required help={upiOk ? 'Customers pay to this UPI ID' : 'Format: name@bank, e.g. 9327382503@ybl'}>
           <input value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="9327382503@ybl" autoCapitalize="none" />

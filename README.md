@@ -42,7 +42,10 @@ Ordering uses a small Netlify Function + Netlify Blobs storage, which only run w
 3. **Deploys → Trigger deploy**. Open the site → Bowl Sowl → enter the PIN once per phone.
 4. Turn on *Show on customer menu* for your recipes; share the customer link / QR from *Settings → Online ordering*.
 
-Local test of the whole flow: `npm run serve:local` (http://localhost:8888, PIN `246810`), then `npm run e2e:orders`.
+### New-order notifications
+*Settings → Online ordering → Turn on order notifications* (or the banner on the Orders page) subscribes that phone to **Web Push**. You get an alert for every new order and every payment to verify, even when the app is closed; tapping it opens Orders. Works in Chrome on Android; on iPhone (iOS 16.4+) only after *Add to Home Screen*. Turn it on separately on each phone you use. Keys are created automatically; to set your own, add `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` env vars.
+
+Local test of the whole flow: `npm run serve:local` (http://localhost:8888, PIN `246810`), then `npm run e2e:orders` and `npm run push-check`.
 
 ## Features
 
