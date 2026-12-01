@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Qr } from '../components/Qr';
+import { Icon } from '../components/Icon';
+import { ApiError, api, type OrderWithUpi } from '../lib/api';
+import { Decimal, money } from '../lib/decimal';
+import { MAX_QTY, normalizePhone, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
+
+type Step = 'items' | 'customer' | 'qr' | 'done';
+
+function daysAgo(ms: number) {
+  const d = Math.floor((Date.now() - ms) / 86400000);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
+}
+
+export function waReceipt(o: Order) {
+  const lines = o.items.map((l) => `${l.qty} × ${l.name} – ₹${l.lineTotal}`).join('\n');
+  const text = `Thank you for visiting Bowl Sowl${o.customer.name ? `, ${o.customer.name}` : ''}! 🥣\nOrder ${o.id}\n${lines}\nTotal ₹${o.total} (${o.method === 'cash' ? 'Cash' : 'UPI'})\nHealthy Bites ♥ Happy Souls`;
+  return `https://wa.me/91${o.customer.phone}?text=${encodeURIComponent(text)}`;
+}
+
+export default function Counter() {
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [menuErr, setMenuErr] = useState('');
+  const [cat, setCat] = useState('');
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [step, setStep] = useState<Step>('items');
+  const [phone, setPhone] = useState('');
+  const [walkIn, setWalkIn] = useState(false);
+  const [name, setName] = useState('');
+  const [known, setKnown] = useState<Customer | null | 'new'>(null);
+  const [order, setOrder] = useState<OrderWithUpi | null>(null);
+  const [pending, setPending] = useState<OrderWithUpi[]>([]);
+  const [showPending, setShowPending] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const loadMenu = useCallback(() => {
+    setMenuErr('');
+    api.menu().then(setMenu).catch((e: ApiError) => setMenuErr(e.message));
+  }, []);
+  const loadPending = useCallback(() => {
+    api.orders().then((r) => setPending(r.orders.filter((o) => o.status === 'awaiting_payment'))).catch(() => {});
+  }, []);
+  useEffect(() => { loadMenu(); loadPending(); }, [loadMenu, loadPending]);
+
+  const items = menu?.items.filter((i) => i.available) ?? [];
+  const cats = useMemo(() => Array.from(new Set(items.map((i) => i.category))), [items]);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const lines = Object.entries(cart).filter(([id]) => byId.has(id)).map(([id, qty]) => ({ item: byId.get(id)!, qty }));
+  const count = lines.reduce((a, l) => a + l.qty, 0);
+  const total = lines.reduce((a, l) => a.add(new Decimal(l.item.price).mul(l.qty)), new Decimal(0));
+  const setQty = (id: string, q: number) => setCart((c) => {
+    const n = { ...c };
+    if (q <= 0) delete n[id];
+    else n[id] = Math.min(MAX_QTY, q);
+    return n;
+  });
+
+  // Look up the customer as soon as a full mobile number is typed.
+  const phone10 = normalizePhone(phone);
+  useEffect(() => {
+    setKnown(null);
+    if (!phone10) return;
+    let live = true;
+    api.customer(phone10)
+      .then((r) => { if (live) { setKnown(r.customer); setName((n) => n || r.customer.name || ''); } })
+      .catch((e: ApiError) => { if (live) setKnown(e.code === 'NEW' ? 'new' : null); });
+    return () => { live = false; };
+  }, [phone10]);
+
+  const reset = () => {
+    setCart({}); setPhone(''); setName(''); setWalkIn(false); setKnown(null); setOrder(null); setErr(''); setStep('items');
+    loadPending();
+  };
+
+  const place = async (method: PaymentMethod) => {
+    setErr('');
+    if (!walkIn && !phone10) return setErr('Enter a valid 10-digit mobile number (or tap “No number”).');
+    if (method === 'cash' && !confirm(`Cash ${money(total)} received?`)) return;
+    setBusy(true);
+    try {
+      const r = await api.createOrder({ items: lines.map((l) => ({ id: l.item.id, qty: l.qty })), phone: walkIn ? undefined : phone10!, name: name.trim() || undefined, method });
+      setOrder(r.order);
+      setStep(method === 'upi' ? 'qr' : 'done');
+    } catch (e) {
+      const x = e as ApiError;
+      setErr(x.message);
+      if (x.code === 'MENU_CHANGED') loadMenu();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const markPaid = async (o: OrderWithUpi) => {
+    setBusy(true);
+    setErr('');
+    try {
+      const r = await api.markPaid(o.id);
+      if (order?.id === o.id) { setOrder(r.order); setStep('done'); }
+      loadPending();
+    } catch (e) {
+      setErr((e as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cancel = async (o: OrderWithUpi) => {
+    if (!confirm(`Cancel unpaid order ${o.id} (${money(new Decimal(o.total))})?`)) return;
+    try {
+      await api.cancel(o.id);
+      if (order?.id === o.id) reset();
+      else loadPending();
+    } catch (e) {
+      setErr((e as ApiError).message);
+    }
+  };
+
+  /* ---------------- screens ---------------- */
+
+  const pendingBar = pending.length > 0 && step === 'items' && (
+    <button className="alert warn" style={{ width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit' }} onClick={() => setShowPending((v) => !v)}>
+      ⏳ <b>{pending.length}</b> UPI order{pending.length === 1 ? '' : 's'} waiting for payment – tap to {showPending ? 'hide' : 'view'}
+    </button>
+  );
+
+  if (step === 'qr' && order?.upiUri)
+    return (
+      <div className="pos-pay">
+        <div className="small muted">Order {order.id}{order.customer.name ? ` · ${order.customer.name}` : ''}</div>
+        <div className="pay-amount">{money(new Decimal(order.total))}</div>
+        <div className="small" style={{ marginBottom: 10 }}><b>Customer: scan & pay</b> with PhonePe / GPay / Paytm</div>
+        <Qr text={order.upiUri} size={280} label={`UPI QR to pay ${order.total} rupees`} />
+        <div className="small muted" style={{ marginTop: 8 }}>{order.payeeName} · {order.upiId}</div>
+        {err && <div className="alert error" style={{ marginTop: 12 }}>{err}</div>}
+        <button className="btn primary block" style={{ marginTop: 16 }} disabled={busy} onClick={() => markPaid(order)}>✓ Payment received</button>
+        <div className="row" style={{ justifyContent: 'center', marginTop: 8 }}>
+          <button className="btn ghost sm" onClick={reset}>Keep waiting · new order</button>
+          <button className="btn ghost sm danger" onClick={() => cancel(order)}>Cancel order</button>
+        </div>
+        <p className="small muted">Only tap “Payment received” after you see the money in PhonePe.</p>
+      </div>
+    );
+
+  if (step === 'done' && order)
+    return (
+      <div className="pos-pay">
+        <div className="status-icon ok">✓</div>
+        <h1>Order placed</h1>
+        <div className="pay-amount" style={{ fontSize: '2rem' }}>{money(new Decimal(order.total))}</div>
+        <div className="small muted">{order.id} · {order.method === 'cash' ? '💵 Cash' : '📱 UPI'}{order.visitNo ? ` · ${order.visitNo === 1 ? 'new customer' : `visit #${order.visitNo}`}` : ''}</div>
+        <div className="card" style={{ marginTop: 14, width: '100%', textAlign: 'left' }}>
+          {order.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {l.name}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
+        </div>
+        <button className="btn primary block" style={{ marginTop: 16 }} onClick={reset} autoFocus>+ New order</button>
+        {order.customer.phone && <a className="btn block" style={{ marginTop: 8 }} href={waReceipt(order)} target="_blank" rel="noreferrer">Send receipt on WhatsApp</a>}
+      </div>
+    );
+
+  if (step === 'customer')
+    return (
+      <div className="pos-wrap">
+        <button className="btn ghost sm" onClick={() => setStep('items')}><Icon name="back" size={14} /> Items</button>
+        <div className="card" style={{ marginTop: 8 }}>
+          {lines.map((l) => <div key={l.item.id} className="kv"><span>{l.qty} × {l.item.name}</span><span className="v">{money(new Decimal(l.item.price).mul(l.qty))}</span></div>)}
+          <div className="kv big"><span>Total</span><span className="v">{money(total)}</span></div>
+        </div>
+        <div className="card" style={{ marginTop: 12 }}>
+          {!walkIn ? (
+            <>
+              <label className="field">
+                <span>Customer mobile number</span>
+                <input className="pos-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="off" placeholder="98765 43210" autoFocus aria-label="Customer mobile number" />
+              </label>
+              {phone10 && known === 'new' && <div className="cust-chip new">🎉 New customer</div>}
+              {phone10 && known && known !== 'new' && (
+                <div className="cust-chip">
+                  👋 <b>{known.name || 'Returning customer'}</b> · visit #{known.visits + 1} · last came {daysAgo(known.lastVisit)} · {money(new Decimal(known.spent))} spent
+                </div>
+              )}
+              <label className="field" style={{ marginTop: 10 }}>
+                <span>Name (optional)</span>
+                <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" placeholder="Customer name" aria-label="Customer name" />
+              </label>
+              <button className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => { setWalkIn(true); setPhone(''); }}>No number (walk-in)</button>
+            </>
+          ) : (
+            <div className="row">
+              <span>🚶 Walk-in customer – not saved to customer data.</span>
+              <button className="btn sm" onClick={() => setWalkIn(false)}>Add number</button>
+            </div>
+          )}
+        </div>
+        {err && <div className="alert error" style={{ marginTop: 12 }}>{err}</div>}
+        <div className="pos-paybtns">
+          <button className="btn primary" disabled={busy} onClick={() => place('upi')}>📱 UPI QR</button>
+          <button className="btn" disabled={busy} onClick={() => place('cash')}>💵 Cash</button>
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="pos-wrap">
+      <div className="page-head" style={{ marginBottom: 10 }}>
+        <div><h1>Counter</h1><div className="sub">Tap items, then take the customer's number</div></div>
+        <div className="actions"><button className="btn sm" onClick={() => { loadMenu(); loadPending(); }}>↻ Refresh</button></div>
+      </div>
+      {pendingBar}
+      {showPending && step === 'items' && pending.map((o) => (
+        <div key={o.id} className="order-card" style={{ marginBottom: 8 }}>
+          <div className="row"><b>{o.id}</b><span className="badge amber">Waiting for UPI</span><span className="spacer" /><b>{money(new Decimal(o.total))}</b></div>
+          <div className="small muted">{o.customer.name || o.customer.phone || 'Walk-in'} · {o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}</div>
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="btn sm primary" onClick={() => { setOrder(o); setStep('qr'); }}>Show QR</button>
+            <button className="btn sm" disabled={busy} onClick={() => markPaid(o)}>✓ Payment received</button>
+            <button className="btn sm ghost danger" onClick={() => cancel(o)}>Cancel</button>
+          </div>
+        </div>
+      ))}
+      {menuErr && <div className="alert error">{menuErr} <button className="btn sm" onClick={loadMenu}>Try again</button></div>}
+      {!menu && !menuErr && <div className="empty">Loading menu…</div>}
+      {menu && !items.length && (
+        <div className="card empty">
+          <h3>No items on the counter menu yet</h3>
+          <p>On the owner phone: open a recipe → Edit → turn on <b>“Sell at the counter”</b> and set a selling price.</p>
+        </div>
+      )}
+      {items.length > 0 && (
+        <>
+          <div className="cat-chips">
+            <button className={!cat ? 'on' : ''} onClick={() => setCat('')}>All</button>
+            {cats.map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}
+          </div>
+          <div className="pos-grid">
+            {items.filter((i) => !cat || i.category === cat).map((i) => (
+              <button key={i.id} className={'pos-tile' + (cart[i.id] ? ' on' : '')} onClick={() => setQty(i.id, (cart[i.id] ?? 0) + 1)} aria-label={`Add ${i.name}`}>
+                {cart[i.id] ? <span className="pos-qty">{cart[i.id]}</span> : null}
+                <b>{i.name}</b>
+                {i.variant && <span className="small muted">{i.variant}</span>}
+                <span className="pos-price">{money(new Decimal(i.price))}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {count > 0 && (
+        <div className="pos-cart">
+          <div className="pos-lines">
+            {lines.map((l) => (
+              <div key={l.item.id} className="pos-line">
+                <span>{l.item.name}</span>
+                <div className="stepper">
+                  <button onClick={() => setQty(l.item.id, l.qty - 1)} aria-label={`Remove one ${l.item.name}`}>−</button>
+                  <b>{l.qty}</b>
+                  <button onClick={() => setQty(l.item.id, l.qty + 1)} aria-label={`Add one more ${l.item.name}`}>+</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button className="btn primary block" onClick={() => { setErr(''); setStep('customer'); }}>
+            {count} item{count === 1 ? '' : 's'} · {money(total)} — Next ›
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

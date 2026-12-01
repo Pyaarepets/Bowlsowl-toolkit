@@ -1,4 +1,5 @@
-// End-to-end ordering test: owner phone + customer phone against the local server (npm run serve:local).
+// End-to-end: counter phone takes orders (UPI / cash, by mobile number) → owner phone sees sales & customers.
+// Run against the local server: npm run serve:local  (PIN 246810)
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -13,129 +14,124 @@ const errors = [];
 const watch = (p, who) => {
   p.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
   p.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(`${who}: ${m.text()}`));
-  p.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'Not received in PhonePe' : undefined));
+  p.on('dialog', (d) => d.accept());
 };
 const shot = async (p, name) => SHOTS && p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+const unlock = async (p) => {
+  await p.getByLabel('Owner PIN').fill(PIN);
+  await p.getByRole('button', { name: 'Unlock' }).click();
+};
 
-// ---------- Owner phone ----------
-const ownerCtx = await browser.newContext(phone);
-const owner = await ownerCtx.newPage();
+// ---------- Owner phone: recipes + counter menu ----------
+const owner = await (await browser.newContext(phone)).newPage();
 watch(owner, 'owner');
 await owner.goto(BASE);
-await owner.getByText('Order food').waitFor();
-ok(await owner.getByText('Bowl Sowl', { exact: true }).isVisible(), 'opening screen shows the two tabs: Order food + Bowl Sowl');
-await shot(owner, 'o-home');
-await owner.getByText('Owner: orders, recipes, costing').click();
-await owner.getByText('Owner login').waitFor();
+await owner.getByText('Enter PIN').waitFor();
 await owner.getByLabel('Owner PIN').fill('000000');
 await owner.getByRole('button', { name: 'Unlock' }).click();
 await owner.getByText('Wrong PIN').waitFor();
-ok(true, 'wrong PIN is rejected');
-await owner.getByLabel('Owner PIN').fill(PIN);
-await owner.getByRole('button', { name: 'Unlock' }).click();
-await owner.getByText('Welcome to Bowl Sowl Costing').waitFor();
-ok(true, 'correct PIN unlocks the owner side');
-
+ok(true, 'app is locked by PIN; wrong PIN rejected');
+await unlock(owner);
+await owner.getByRole('heading', { name: 'Counter', exact: true }).waitFor(); // a fresh phone with no recipes opens on Counter
 await owner.goto(BASE + '#/settings');
 await owner.getByRole('button', { name: 'Load sample data' }).click();
 await owner.getByText('Sample Bowl Sowl data loaded.').waitFor();
-ok((await owner.locator('input[placeholder="9327382503@ybl"]').inputValue()) === '9327382503@ybl', 'UPI ID 9327382503@ybl is pre-filled');
-
 for (const name of ['Classic PB Overnight Oats', 'Chocolate Banana Oats']) {
   await owner.goto(BASE + '#/recipes');
   await owner.getByText(name).first().click();
   await owner.getByRole('button', { name: 'Edit' }).click();
-  await owner.getByLabel('Show on customer menu').check();
-  if (name.startsWith('Classic')) await owner.getByPlaceholder('Creamy oats soaked overnight with peanut butter & banana').fill('Creamy oats with peanut butter, chia & banana');
+  await owner.getByLabel('Sell at the counter').check();
   await owner.getByRole('button', { name: 'Save recipe' }).first().click();
-  await owner.getByText('On customer menu', { exact: true }).waitFor();
+  await owner.getByText('Sold at counter', { exact: true }).waitFor();
 }
-ok(true, 'two recipes switched on for the customer menu');
-await owner.goto(BASE + '#/orders');
+await owner.goto(BASE + '#/sales');
 await owner.getByText('published ✓').waitFor({ timeout: 15000 });
-ok(true, 'menu published automatically');
+ok(true, 'owner marked 2 recipes "Sell at the counter" – menu published');
 
-// ---------- Customer phone (separate device: no owner data, no PIN) ----------
-const custCtx = await browser.newContext(phone);
-const cust = await custCtx.newPage();
-watch(cust, 'customer');
-await cust.goto(BASE);
-await cust.getByText('Order food').click();
-await cust.getByText('Classic PB Overnight Oats').waitFor();
-const menuText = await cust.locator('main').innerText();
-ok(menuText.includes('₹99.00') && menuText.includes('₹119.00'), 'customer sees final prices ₹99 / ₹119');
-ok(menuText.includes('Rolled Oats') && menuText.includes('Peanut Butter'), 'customer sees ingredient names');
-ok(/g protein/.test(menuText), 'customer sees nutrition');
-ok(!menuText.includes('62.53') && !/margin|cost/i.test(menuText.replace(/costing/gi, '')), 'customer never sees costs or margins');
-await shot(cust, 'c-menu');
+// ---------- Counter phone ----------
+const counter = await (await browser.newContext(phone)).newPage();
+watch(counter, 'counter');
+await counter.goto(BASE);
+await counter.getByText('Enter PIN').waitFor();
+await unlock(counter);
+await counter.getByRole('heading', { name: 'Counter', exact: true }).waitFor();
+ok(true, 'counter phone opens straight on the Counter screen');
+await counter.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
+await counter.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
+await counter.getByRole('button', { name: 'Add Chocolate Banana Oats' }).click();
+ok((await counter.locator('.pos-cart .btn.primary').innerText()).includes('₹317.00'), 'tap items → 3 items ₹317.00 (2×99 + 119)');
+await shot(counter, 'pos-items');
+await counter.locator('.pos-cart .btn.primary').click();
 
-await cust.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
-await cust.getByRole('button', { name: 'Add one more Classic PB Overnight Oats' }).click();
-await cust.getByRole('button', { name: 'Add Chocolate Banana Oats' }).click();
-ok((await cust.locator('.cart-bar').innerText()).includes('₹317.00'), 'cart total 2×99 + 119 = ₹317.00');
-await cust.locator('.cart-bar').click();
-await cust.getByText('Your cart').waitFor();
-await cust.getByPlaceholder('Your name').fill('Riya');
-await cust.getByPlaceholder('98765 43210').fill('98765 4321');
-await cust.getByRole('button', { name: /Place order/ }).click();
-await cust.getByText('valid 10-digit mobile number').waitFor();
-ok(true, 'invalid phone number is caught');
-await cust.getByPlaceholder('98765 43210').fill('+91 98765 43210');
-await cust.getByRole('button', { name: /Place order/ }).click();
-await cust.getByText('Open UPI app to pay').waitFor();
-ok((await cust.locator('.pay-amount').innerText()).includes('₹317.00'), 'pay screen shows ₹317.00');
-const href = await cust.getByText('Open UPI app to pay').getAttribute('href');
-ok(href.startsWith('upi://pay?') && href.includes('pa=9327382503@ybl') && href.includes('am=317.00') && href.includes('cu=INR'), 'UPI link pays 9327382503@ybl exactly ₹317.00');
-ok(await cust.locator('.qr svg').count() === 1, 'UPI QR code is shown');
-const orderId = (await cust.locator('.pay-card .small.muted').nth(1).innerText()).replace('Order ', '').trim();
-await shot(cust, 'c-pay');
-await cust.getByPlaceholder('e.g. 412356789012').fill('4123 5678 9012');
-await cust.getByRole('button', { name: /I've paid/ }).click();
-await cust.getByText('Checking your payment').waitFor();
-ok(true, `customer submitted UTR for ${orderId} – waiting for confirmation`);
+// 1) new customer, UPI
+await counter.getByLabel('Customer mobile number').fill('98765 43210');
+await counter.getByText('🎉 New customer').waitFor();
+await counter.getByLabel('Customer name').fill('Riya');
+await counter.getByRole('button', { name: '📱 UPI QR' }).click();
+await counter.locator('.qr svg').waitFor();
+ok((await counter.locator('.pay-amount').innerText()).includes('₹317.00'), 'UPI: big QR for ₹317.00');
+await shot(counter, 'pos-qr');
+await counter.getByRole('button', { name: '✓ Payment received' }).click();
+await counter.getByText('Order placed').waitFor();
+ok((await counter.locator('.pos-pay').innerText()).includes('new customer'), 'payment received → order placed (new customer)');
+ok(await counter.getByRole('link', { name: 'Send receipt on WhatsApp' }).isVisible(), 'WhatsApp receipt offered');
+await counter.getByRole('button', { name: '+ New order' }).click();
 
-// ---------- Owner verifies & prepares ----------
+// 2) same customer again, cash
+await counter.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
+await counter.locator('.pos-cart .btn.primary').click();
+await counter.getByLabel('Customer mobile number').fill('9876543210');
+await counter.locator('.cust-chip').filter({ hasText: 'visit #2' }).waitFor();
+ok((await counter.locator('.cust-chip').innerText()).includes('Riya'), 'returning customer recognised: "Riya · visit #2"');
+ok((await counter.getByLabel('Customer name').inputValue()) === 'Riya', 'name pre-filled for returning customer');
+await shot(counter, 'pos-customer');
+await counter.getByRole('button', { name: '💵 Cash' }).click();
+await counter.getByText('Order placed').waitFor();
+ok((await counter.locator('.pos-pay').innerText()).includes('visit #2'), 'cash order placed instantly – visit #2');
+await counter.getByRole('button', { name: '+ New order' }).click();
+
+// 3) walk-in, no number, cash
+await counter.getByRole('button', { name: 'Add Chocolate Banana Oats' }).click();
+await counter.locator('.pos-cart .btn.primary').click();
+await counter.getByRole('button', { name: '💵 Cash' }).click();
+await counter.getByText('Enter a valid 10-digit mobile number').waitFor();
+ok(true, 'mobile number is required unless marked walk-in');
+await counter.getByRole('button', { name: 'No number (walk-in)' }).click();
+await counter.getByRole('button', { name: '💵 Cash' }).click();
+await counter.getByText('Order placed').waitFor();
+ok(true, 'walk-in order without number placed');
+await counter.getByRole('button', { name: '+ New order' }).click();
+
+// 4) UPI order left waiting, then cancelled
+await counter.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
+await counter.locator('.pos-cart .btn.primary').click();
+await counter.getByLabel('Customer mobile number').fill('9123456780');
+await counter.getByRole('button', { name: '📱 UPI QR' }).click();
+await counter.locator('.qr svg').waitFor();
+await counter.getByRole('button', { name: 'Keep waiting · new order' }).click();
+await counter.getByText('UPI order waiting for payment').waitFor();
+await counter.getByText('UPI order waiting for payment').click();
+await counter.locator('.order-card').getByRole('button', { name: 'Cancel' }).click();
+await counter.getByText('UPI order waiting for payment').waitFor({ state: 'detached' });
+ok(true, 'unpaid UPI order kept in "waiting" list, then cancelled');
+
+// ---------- Owner phone: sales & customers ----------
 await owner.getByRole('button', { name: '↻ Refresh' }).click();
-const card = owner.locator('.order-card', { hasText: orderId });
-await card.waitFor();
-ok((await card.innerText()).includes('412356789012') && (await card.innerText()).includes('Riya'), 'owner sees the order with UTR and customer');
-ok((await owner.locator('.nav-badge').innerText()) === '1', 'Orders tab shows a badge');
-await shot(owner, 'o-orders');
-await card.getByRole('button', { name: '✓ Payment received' }).click();
-await card.getByText('Paid', { exact: true }).waitFor();
-await card.getByRole('button', { name: 'Start preparing' }).click();
-await card.getByRole('button', { name: 'Mark ready' }).click();
-await card.getByText('Ready', { exact: true }).waitFor();
-ok(true, 'owner: payment received → preparing → ready');
-
-await cust.reload();
-await cust.getByText('Your order is ready!').waitFor();
-ok(true, 'customer sees "Your order is ready!"');
-await shot(cust, 'c-ready');
-
-// ---------- Customer cannot enter the owner side ----------
-await cust.goto(BASE + '#/orders');
-await cust.getByText('Owner login').waitFor();
-ok(true, 'customer phone is locked out of the owner side');
-
-// ---------- Reject flow ----------
-await cust.goto(BASE + '#/order');
-await cust.getByRole('button', { name: 'Add Chocolate Banana Oats' }).click();
-await cust.locator('.cart-bar').click();
-await cust.getByRole('button', { name: /Place order/ }).click();
-await cust.getByText('Open UPI app to pay').waitFor();
-await cust.getByPlaceholder('e.g. 412356789012').fill('412356789012');
-await cust.getByRole('button', { name: /I've paid/ }).click();
-await cust.getByText('Checking your payment').waitFor();
-await owner.getByRole('button', { name: '↻ Refresh' }).click();
-const dup = owner.locator('.order-card.attention').first();
-await dup.getByText('already used on order').waitFor();
-ok(true, 'reused UTR is flagged to the owner');
-await dup.getByRole('button', { name: 'Payment not found' }).click();
-await cust.reload();
-await cust.getByText("We couldn't find this payment.").waitFor();
-ok(true, 'customer is told the payment was not found and can resubmit');
+await owner.locator('.metric', { hasText: 'Sales' }).first().getByText('₹535.00').waitFor();
+const overview = await owner.locator('.metrics').innerText();
+ok(overview.includes('₹535.00') && /3 paid orders/.test(overview), 'owner sees sales ₹535 from 3 paid orders (317 + 99 + 119)');
+ok(overview.includes('₹317.00') && overview.includes('₹218.00'), 'UPI ₹317 vs cash ₹218');
+ok(/Repeat this month\s*1/i.test(overview) && /Customers\s*1/i.test(overview), '1 customer, 1 repeat customer this month');
+ok(/Gross profit/i.test(overview), 'gross profit estimated from recipe costs');
+await shot(owner, 'sales-overview');
+await owner.getByRole('button', { name: 'Orders', exact: true }).click();
+ok((await owner.locator('tbody tr').count()) === 4, 'orders list: 4 orders (incl. cancelled)');
+await owner.getByRole('button', { name: 'Customers', exact: true }).click();
+const custTxt = await owner.locator('.card').last().innerText();
+ok(custTxt.includes('Riya') && custTxt.includes('9876543210') && custTxt.includes('Repeat'), 'customers list: Riya 9876543210 marked Repeat');
+ok(!custTxt.includes('9123456780'), 'cancelled order does not create a customer');
+await shot(owner, 'sales-customers');
 
 ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
-console.log('\nAll ordering e2e checks passed.');
+console.log('\nAll counter e2e checks passed.');

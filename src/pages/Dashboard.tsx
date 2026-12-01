@@ -72,6 +72,7 @@ export default function Dashboard({ data }: { data: AppData }) {
           <div className="sub">Direct costs & gross margins across your menu</div>
         </div>
         <div className="actions">
+          <button className="btn" onClick={() => go('reports')}><Icon name="reports" /> Reports</button>
           <button className="btn" onClick={() => go('ingredients')}><Icon name="plus" /> Purchase</button>
           <button className="btn primary" onClick={() => go('recipes/new')}><Icon name="plus" /> Recipe</button>
         </div>

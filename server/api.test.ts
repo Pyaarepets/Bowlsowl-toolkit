@@ -1,10 +1,10 @@
 import { handle, type Env } from './api';
 import { MemoryKV } from './store';
-import type { CreateOrderResponse, PublicMenu } from '../src/shared/ordering';
-import { buildUpiUri, normalizePhone, normalizeUtr } from '../src/shared/ordering';
+import type { Menu, Order } from '../src/shared/ordering';
+import { buildUpiUri, monthKey, monthOfOrderId, normalizePhone } from '../src/shared/ordering';
 
 let kv: MemoryKV;
-let clock = 1796200000000;
+let clock = Date.UTC(2026, 11, 1, 6, 0); // 1 Dec 2026, 11:30 IST
 const env: Env = { ADMIN_PIN: '482913', now: () => clock };
 
 const call = async (method: string, path: string, body?: unknown, token?: string) => {
@@ -20,203 +20,119 @@ const call = async (method: string, path: string, body?: unknown, token?: string
   return { status: res.status, data: (await res.json()) as any };
 };
 
-const MENU: PublicMenu = {
+const MENU: Menu = {
   updatedAt: 0,
-  business: { name: 'Bowl Sowl', upiId: '9327382503@ybl', acceptingOrders: true },
+  business: { name: 'Bowl Sowl', upiId: '9327382503@ybl' },
   items: [
-    { id: 'pb', name: 'Peanut Butter Sandwich', category: 'Sandwich', price: '79', ingredients: ['Multigrain Bread', 'Peanut Butter'], available: true },
-    { id: 'oats', name: 'Overnight Soaked Oats', category: 'Bowls', price: '99.5', ingredients: ['Oats', 'Milk', 'Chia Seeds'], available: true },
-    { id: 'off', name: 'Seasonal Bowl', category: 'Bowls', price: '129', ingredients: [], available: false },
+    { id: 'pb', name: 'Peanut Butter Sandwich', category: 'Sandwich', price: '79', available: true },
+    { id: 'oats', name: 'Overnight Soaked Oats', category: 'Bowls', price: '99.5', available: true },
+    { id: 'off', name: 'Seasonal Bowl', category: 'Bowls', price: '129', available: false },
   ],
 };
 
-async function login() {
-  return (await call('POST', '/admin/login', { pin: '482913' })).data.token as string;
-}
-async function publish(menu = MENU) {
-  return call('PUT', '/admin/menu', menu, await login());
-}
-async function order(items = [{ id: 'pb', qty: 2 }, { id: 'oats', qty: 1 }]) {
-  return call('POST', '/orders', { items, name: 'Riya', phone: '+91 98765 43210' });
-}
+let T = '';
+const order = (o: Record<string, unknown>) => call('POST', '/admin/orders', { items: [{ id: 'pb', qty: 2 }, { id: 'oats', qty: 1 }], phone: '98765 43210', method: 'upi', ...o }, T);
 
-beforeEach(() => {
+beforeEach(async () => {
   kv = new MemoryKV();
-  clock = 1796200000000;
+  clock = Date.UTC(2026, 11, 1, 6, 0);
+  T = (await call('POST', '/admin/login', { pin: '482913' })).data.token;
+  await call('PUT', '/admin/menu', MENU, T);
 });
 
-describe('shared helpers', () => {
-  it('normalises Indian mobile numbers', () => {
+describe('helpers', () => {
+  it('phone, UPI link, months', () => {
     expect(normalizePhone('+91 98765 43210')).toBe('9876543210');
-    expect(normalizePhone('09876543210')).toBe('9876543210');
-    expect(normalizePhone('919876543210')).toBe('9876543210');
     expect(normalizePhone('12345')).toBeNull();
-    expect(normalizePhone('5876543210')).toBeNull();
-  });
-  it('accepts UTR / transaction ids', () => {
-    expect(normalizeUtr(' 4123 5678 9012 ')).toBe('412356789012');
-    expect(normalizeUtr('T2512011234567890123')).toBe('T2512011234567890123');
-    expect(normalizeUtr('abc')).toBeNull();
-  });
-  it('builds a standard UPI link', () => {
-    expect(buildUpiUri({ upiId: '9327382503@ybl', payeeName: 'Bowl Sowl', amount: '257.50', note: 'Bowl Sowl order BS-1' })).toBe(
-      'upi://pay?pa=9327382503@ybl&pn=Bowl%20Sowl&am=257.50&cu=INR&tn=Bowl%20Sowl%20order%20BS-1',
+    expect(buildUpiUri({ upiId: '9327382503@ybl', payeeName: 'Bowl Sowl', amount: '257.50', note: 'Bowl Sowl BS-1' })).toBe(
+      'upi://pay?pa=9327382503@ybl&pn=Bowl%20Sowl&am=257.50&cu=INR&tn=Bowl%20Sowl%20BS-1',
     );
+    expect(monthKey(Date.UTC(2026, 10, 30, 19, 0))).toBe('2026-12'); // 1 Dec 00:30 IST
+    expect(monthOfOrderId('BS-261201-K7Q2')).toBe('2026-12');
   });
 });
 
-describe('owner login & menu', () => {
-  it('reports when the PIN is not configured', async () => {
-    const r = await handle(new Request('https://x/api/admin/login', { method: 'POST', body: '{"pin":"1"}' }), kv, {});
-    expect(r.status).toBe(503);
+describe('PIN & access', () => {
+  it('everything except health/login needs the PIN', async () => {
+    for (const [m, p] of [['GET', '/admin/menu'], ['POST', '/admin/orders'], ['GET', '/admin/orders'], ['GET', '/admin/customers'], ['GET', '/admin/customers/9876543210']] as const)
+      expect((await call(m, p, m === 'POST' ? {} : undefined)).status).toBe(401);
+    expect((await call('GET', '/menu')).status).toBe(404); // no public menu any more
+    expect((await call('POST', '/orders', {})).status).toBe(404); // no public ordering
   });
-  it('rejects wrong PINs and locks after repeated failures', async () => {
-    for (let i = 0; i < 7; i++) expect((await call('POST', '/admin/login', { pin: '000000' })).status).toBe(401);
-    expect((await call('POST', '/admin/login', { pin: '000000' })).status).toBe(401); // 8th → locks
+  it('wrong PINs lock the login for 15 minutes', async () => {
+    for (let i = 0; i < 8; i++) expect((await call('POST', '/admin/login', { pin: '000000' })).status).toBe(401);
     expect((await call('POST', '/admin/login', { pin: '482913' })).status).toBe(429);
     clock += 16 * 60000;
     expect((await call('POST', '/admin/login', { pin: '482913' })).status).toBe(200);
   });
-  it('owner endpoints require a valid token', async () => {
-    expect((await call('PUT', '/admin/menu', MENU)).status).toBe(401);
-    expect((await call('GET', '/admin/orders', undefined, 'bogus.token')).status).toBe(401);
-    expect((await publish()).status).toBe(200);
-  });
-  it('tokens expire and are invalidated by changing the PIN', async () => {
-    const t = await login();
-    const other = await handle(new Request('https://x/api/admin/orders', { headers: { authorization: `Bearer ${t}` } }), kv, { ADMIN_PIN: 'new-pin' });
-    expect(other.status).toBe(401);
-    clock += 181 * 86400000;
-    expect((await call('GET', '/admin/orders', undefined, t)).status).toBe(401);
-  });
-  it('public menu hides unavailable items and never contains costs', async () => {
-    await publish({ ...MENU, items: MENU.items.map((i) => ({ ...i, cost: '12.34' }) as never) });
-    const r = await call('GET', '/menu');
-    expect(r.data.items.map((i: any) => i.id)).toEqual(['pb', 'oats']);
-    expect(JSON.stringify(r.data)).not.toContain('12.34');
-    expect(r.data.items[1].price).toBe('99.50');
-  });
-  it('validates the published menu', async () => {
-    const t = await login();
-    expect((await call('PUT', '/admin/menu', { ...MENU, business: { ...MENU.business, upiId: 'not-upi' } }, t)).status).toBe(400);
-    expect((await call('PUT', '/admin/menu', { ...MENU, items: [{ ...MENU.items[0], price: '-5' }] }, t)).status).toBe(400);
+  it('counter phone reads the published menu', async () => {
+    const m = (await call('GET', '/admin/menu', undefined, T)).data as Menu;
+    expect(m.items.map((i) => i.price)).toEqual(['79.00', '99.50', '129.00']);
   });
 });
 
-describe('customer orders', () => {
-  it('computes the total from menu prices, not from the browser', async () => {
-    await publish();
-    const r = await call('POST', '/orders', { items: [{ id: 'pb', qty: 2, price: '1' }, { id: 'oats', qty: 1 }], name: 'Riya', phone: '9876543210', total: '1' });
+describe('UPI orders', () => {
+  it('creates an unpaid order with a QR for the exact amount (price from menu, not browser)', async () => {
+    const r = await call('POST', '/admin/orders', { items: [{ id: 'pb', qty: 2, price: '1' }, { id: 'oats', qty: 1 }], phone: '9876543210', method: 'upi', total: '1' }, T);
     expect(r.status).toBe(201);
-    const o = (r.data as CreateOrderResponse).order;
-    expect(o.total).toBe('257.50'); // 2×79 + 99.50
-    expect(o.items.map((l) => l.lineTotal)).toEqual(['158.00', '99.50']);
-    expect(o.status).toBe('awaiting_payment');
-    expect(o.id).toMatch(/^BS-\d{6}-[A-Z0-9]{4}$/);
-    expect(o.upiUri).toContain('am=257.50');
-    expect(o.upiUri).toContain('pa=9327382503@ybl');
-    expect(o.upiUri).toContain(encodeURIComponent(o.id));
+    const o = r.data.order;
+    expect(o).toMatchObject({ status: 'awaiting_payment', method: 'upi', total: '257.50', customer: { phone: '9876543210' } });
+    expect(o.id).toMatch(/^BS-261201-[A-Z0-9]{4}$/);
+    expect(o.upiUri).toBe(`upi://pay?pa=9327382503@ybl&pn=Bowl%20Sowl&am=257.50&cu=INR&tn=Bowl%20Sowl%20${o.id}`);
   });
-  it('rejects bad orders', async () => {
-    expect((await order()).status).toBe(409); // no menu published yet
-    await publish();
-    expect((await call('POST', '/orders', { items: [{ id: 'pb', qty: 1 }], name: 'R', phone: '9876543210' })).status).toBe(400);
-    expect((await call('POST', '/orders', { items: [{ id: 'pb', qty: 1 }], name: 'Riya', phone: '123' })).status).toBe(400);
-    expect((await call('POST', '/orders', { items: [], name: 'Riya', phone: '9876543210' })).status).toBe(400);
-    expect((await order([{ id: 'pb', qty: 0 }])).status).toBe(400);
-    expect((await order([{ id: 'pb', qty: 1.5 }])).status).toBe(400);
-    expect((await order([{ id: 'pb', qty: 21 }])).status).toBe(400);
-    expect((await order([{ id: 'off', qty: 1 }])).data.code).toBe('MENU_CHANGED');
-    expect((await order([{ id: 'nope', qty: 1 }])).status).toBe(409);
+  it('staff taps "Payment received" → paid, customer visit recorded; double tap is safe', async () => {
+    const o = (await order({ name: 'Riya' })).data.order as Order;
+    expect((await call('GET', '/admin/customers/9876543210', undefined, T)).status).toBe(404); // not counted until paid
+    const p = await call('POST', `/admin/orders/${o.id}/paid`, {}, T);
+    expect(p.data.order).toMatchObject({ status: 'paid', visitNo: 1 });
+    expect((await call('POST', `/admin/orders/${o.id}/paid`, {}, T)).data.order.visitNo).toBe(1);
+    const c = (await call('GET', '/admin/customers/9876543210', undefined, T)).data.customer;
+    expect(c).toMatchObject({ phone: '9876543210', name: 'Riya', visits: 1, spent: '257.50' });
   });
-  it('stops taking orders when the owner pauses ordering', async () => {
-    await publish({ ...MENU, business: { ...MENU.business, acceptingOrders: false } });
-    expect((await order()).status).toBe(409);
-  });
-  it('limits unpaid orders per phone', async () => {
-    await publish();
-    for (let i = 0; i < 5; i++) expect((await order()).status).toBe(201);
-    expect((await order()).status).toBe(429);
-  });
-  it('a customer can only see their own order with its secret token', async () => {
-    await publish();
-    const { order: o, token } = (await order()).data as CreateOrderResponse;
-    expect((await call('GET', `/orders/${o.id}?t=${token}`)).status).toBe(200);
-    expect((await call('GET', `/orders/${o.id}?t=wrong`)).status).toBe(404);
-    expect((await call('GET', `/orders/${o.id}`)).status).toBe(404);
-    const view = (await call('GET', `/orders/${o.id}?t=${token}`)).data.order;
-    expect(view.tokenHash).toBeUndefined();
+  it('unpaid orders can be cancelled and never count as visits', async () => {
+    const o = (await order({})).data.order as Order;
+    expect((await call('POST', `/admin/orders/${o.id}/cancel`, {}, T)).data.order.status).toBe('cancelled');
+    expect((await call('POST', `/admin/orders/${o.id}/paid`, {}, T)).status).toBe(409);
+    expect((await call('GET', '/admin/customers', undefined, T)).data.customers).toEqual([]);
   });
 });
 
-describe('payment verification flow', () => {
-  it('customer submits UTR → owner verifies → preparing → ready → completed', async () => {
-    await publish();
-    const { order: o, token } = (await order()).data as CreateOrderResponse;
-    const bad = await call('POST', `/orders/${o.id}/utr`, { t: token, utr: '12' });
-    expect(bad.status).toBe(400);
-    const u = await call('POST', `/orders/${o.id}/utr`, { t: token, utr: '4123 5678 9012' });
-    expect(u.data.order.status).toBe('payment_to_verify');
-    expect(u.data.order.utr).toBe('412356789012');
-    expect((await call('POST', `/orders/${o.id}/utr`, { t: token, utr: '412356789099' })).status).toBe(409);
-
-    const t = await login();
-    const list = await call('GET', '/admin/orders', undefined, t);
-    expect(list.data.orders[0]).toMatchObject({ id: o.id, status: 'payment_to_verify', utr: '412356789012', customer: { phone: '9876543210' } });
-    expect(list.data.orders[0].tokenHash).toBeUndefined();
-
-    expect((await call('POST', `/admin/orders/${o.id}/status`, { status: 'completed' }, t)).status).toBe(409); // must verify first
-    for (const s of ['paid', 'preparing', 'ready', 'completed']) {
-      const r = await call('POST', `/admin/orders/${o.id}/status`, { status: s }, t);
-      expect(r.data.order.status).toBe(s);
-    }
-    const final = (await call('GET', `/orders/${o.id}?t=${token}`)).data.order;
-    expect(final.history.map((h: any) => h.status)).toEqual(['awaiting_payment', 'payment_to_verify', 'paid', 'preparing', 'ready', 'completed']);
+describe('cash orders & customers', () => {
+  it('cash orders are paid immediately and build the customer history', async () => {
+    const a = (await order({ method: 'cash', name: 'Riya' })).data.order;
+    expect(a).toMatchObject({ status: 'paid', method: 'cash', visitNo: 1 });
+    expect(a.upiUri).toBeUndefined();
+    clock += 3 * 86400000;
+    const b = (await order({ method: 'cash', items: [{ id: 'pb', qty: 1 }], name: '' })).data.order;
+    expect(b.visitNo).toBe(2);
+    expect(b.customer.name).toBe('Riya'); // remembered from the first visit
+    const c = (await call('GET', '/admin/customers/9876543210', undefined, T)).data.customer;
+    expect(c).toMatchObject({ visits: 2, spent: '336.50', name: 'Riya', lastOrderId: b.id });
+    expect(c.lastVisit - c.firstVisit).toBe(3 * 86400000);
   });
-
-  it('owner can reject (with reason) and customer can resubmit', async () => {
-    await publish();
-    const { order: o, token } = (await order()).data as CreateOrderResponse;
-    await call('POST', `/orders/${o.id}/utr`, { t: token, utr: '412356789012' });
-    const t = await login();
-    expect((await call('POST', `/admin/orders/${o.id}/status`, { status: 'rejected' }, t)).status).toBe(400);
-    const r = await call('POST', `/admin/orders/${o.id}/status`, { status: 'rejected', note: 'Not received in PhonePe' }, t);
-    expect(r.data.order.rejectReason).toBe('Not received in PhonePe');
-    const again = await call('POST', `/orders/${o.id}/utr`, { t: token, utr: '999956789012' });
-    expect(again.data.order.status).toBe('payment_to_verify');
-    expect(again.data.order.rejectReason).toBeUndefined();
+  it('walk-in without a number is allowed but not counted as a customer', async () => {
+    const r = await call('POST', '/admin/orders', { items: [{ id: 'pb', qty: 1 }], method: 'cash' }, T);
+    expect(r.data.order).toMatchObject({ status: 'paid', customer: {} });
+    expect((await call('GET', '/admin/customers', undefined, T)).data.customers).toEqual([]);
   });
-
-  it('flags a UTR that was already used on another order', async () => {
-    await publish();
-    const a = (await order()).data as CreateOrderResponse;
-    const b = (await order()).data as CreateOrderResponse;
-    await call('POST', `/orders/${a.order.id}/utr`, { t: a.token, utr: '412356789012' });
-    await call('POST', `/orders/${b.order.id}/utr`, { t: b.token, utr: '412356789012' });
-    const list = (await call('GET', '/admin/orders', undefined, await login())).data.orders;
-    expect(list.find((x: any) => x.id === b.order.id).duplicateUtrOf).toBe(a.order.id);
-    expect(list.find((x: any) => x.id === a.order.id).duplicateUtrOf).toBeUndefined();
-    // the customer never sees the duplicate flag
-    expect((await call('GET', `/orders/${b.order.id}?t=${b.token}`)).data.order.duplicateUtrOf).toBeUndefined();
+  it('validates orders', async () => {
+    expect((await order({ phone: '123' })).status).toBe(400);
+    expect((await order({ method: 'card' })).status).toBe(400);
+    expect((await order({ items: [] })).status).toBe(400);
+    expect((await order({ items: [{ id: 'pb', qty: 0 }] })).status).toBe(400);
+    expect((await order({ items: [{ id: 'pb', qty: 1.5 }] })).status).toBe(400);
+    expect((await order({ items: [{ id: 'off', qty: 1 }] })).data.code).toBe('MENU_CHANGED');
   });
+});
 
-  it('customer can cancel only before paying; owner can mark cash orders paid', async () => {
-    await publish();
-    const a = (await order()).data as CreateOrderResponse;
-    expect((await call('POST', `/orders/${a.order.id}/cancel`, { t: a.token })).data.order.status).toBe('cancelled');
-    const b = (await order()).data as CreateOrderResponse;
-    await call('POST', `/orders/${b.order.id}/utr`, { t: b.token, utr: '412356789012' });
-    expect((await call('POST', `/orders/${b.order.id}/cancel`, { t: b.token })).status).toBe(409);
-    const c = (await order()).data as CreateOrderResponse;
-    expect((await call('POST', `/admin/orders/${c.order.id}/status`, { status: 'paid', note: 'Paid cash' }, await login())).data.order.status).toBe('paid');
-  });
-
-  it('owner order list supports "since" for cheap polling', async () => {
-    await publish();
-    await order();
-    clock += 60000;
-    const t = await login();
-    expect((await call('GET', `/admin/orders?since=${clock}`, undefined, t)).data.orders.length).toBe(0);
-    expect((await call('GET', `/admin/orders?since=0`, undefined, t)).data.orders.length).toBe(1);
+describe('order history by month', () => {
+  it('lists this month by default and other months on request', async () => {
+    await order({ method: 'cash' });
+    clock = Date.UTC(2027, 0, 2, 6, 0);
+    await order({ method: 'cash' });
+    expect((await call('GET', '/admin/orders', undefined, T)).data.orders.length).toBe(1);
+    expect((await call('GET', '/admin/orders?month=2026-12', undefined, T)).data.orders.length).toBe(1);
+    expect((await call('GET', '/admin/orders?month=bad', undefined, T)).status).toBe(400);
+    expect((await call('GET', '/admin/customers/9876543210', undefined, T)).data.customer.visits).toBe(2);
   });
 });

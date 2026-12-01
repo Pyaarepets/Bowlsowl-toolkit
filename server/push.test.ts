@@ -6,7 +6,7 @@ import ece from 'http_ece';
 import { handle, type Env } from './api';
 import { MemoryKV } from './store';
 import type { PushSubscriptionJSON } from './push';
-import type { CreateOrderResponse, PublicMenu } from '../src/shared/ordering';
+import type { Menu } from '../src/shared/ordering';
 
 let kv: MemoryKV;
 let sent: { sub: PushSubscriptionJSON; payload: any }[];
@@ -43,10 +43,10 @@ function fakeSubscription(): PushSubscriptionJSON & { privateKey: Buffer } {
   } as never;
 }
 
-const MENU: PublicMenu = {
+const MENU: Menu = {
   updatedAt: 0,
-  business: { name: 'Bowl Sowl', upiId: '9327382503@ybl', acceptingOrders: true },
-  items: [{ id: 'pb', name: 'Peanut Butter Sandwich', category: 'Sandwich', price: '79', ingredients: [], available: true }],
+  business: { name: 'Bowl Sowl', upiId: '9327382503@ybl' },
+  items: [{ id: 'pb', name: 'Peanut Butter Sandwich', category: 'Sandwich', price: '79', available: true }],
 };
 
 async function owner() {
@@ -81,26 +81,27 @@ describe('push notifications to the owner', () => {
     expect((await call('GET', `/admin/push/status?endpoint=${encodeURIComponent(sub.endpoint)}`, undefined, t)).data).toEqual({ subscribed: true, devices: 1 });
   });
 
-  it('notifies on a new order and when the customer submits the UTR', async () => {
+  it('notifies when an order is paid (cash at once, UPI after "Payment received")', async () => {
     const t = await owner();
     await call('POST', '/admin/push/subscribe', { subscription: fakeSubscription() }, t);
     await call('POST', '/admin/push/subscribe', { subscription: fakeSubscription() }, t); // two phones
-    const { order, token } = (await call('POST', '/orders', { items: [{ id: 'pb', qty: 2 }], name: 'Riya', phone: '9876543210' })).data as CreateOrderResponse;
+    await call('POST', '/admin/orders', { items: [{ id: 'pb', qty: 2 }], phone: '9876543210', name: 'Riya', method: 'cash' }, t);
     expect(sent.length).toBe(2);
-    expect(sent[0].payload).toMatchObject({ title: '🥣 New order ₹158 – Riya', tag: order.id, url: '#/orders' });
-    expect(sent[0].payload.body).toContain('2× Peanut Butter Sandwich');
+    expect(sent[0].payload).toMatchObject({ title: '🥣 ₹158 cash – Riya', url: '#/sales' });
+    expect(sent[0].payload.body).toBe('2× Peanut Butter Sandwich · new customer');
     sent = [];
-    await call('POST', `/orders/${order.id}/utr`, { t: token, utr: '412356789012' });
-    expect(sent.length).toBe(2);
-    expect(sent[0].payload.title).toBe('💰 Payment to verify ₹158 – Riya');
-    expect(sent[0].payload.body).toContain('UTR 412356789012');
+    const o = (await call('POST', '/admin/orders', { items: [{ id: 'pb', qty: 1 }], phone: '9876543210', method: 'upi' }, t)).data.order;
+    expect(sent.length).toBe(0); // not paid yet
+    await call('POST', `/admin/orders/${o.id}/paid`, {}, t);
+    expect(sent[0].payload.title).toBe('🥣 ₹79 UPI – Riya');
+    expect(sent[0].payload.body).toContain('visit #2');
   });
 
   it('an order still succeeds if the push service is down', async () => {
     const t = await owner();
     await call('POST', '/admin/push/subscribe', { subscription: fakeSubscription() }, t);
     failWith = 500;
-    expect((await call('POST', '/orders', { items: [{ id: 'pb', qty: 1 }], name: 'Riya', phone: '9876543210' })).status).toBe(201);
+    expect((await call('POST', '/admin/orders', { items: [{ id: 'pb', qty: 1 }], phone: '9876543210', method: 'cash' }, t)).status).toBe(201);
     expect((await call('GET', '/admin/push/status', undefined, t)).data.devices).toBe(1); // kept – temporary error
   });
 

@@ -27,25 +27,21 @@ Bowl Sowl is an installable app (PWA). It opens full-screen from your home scree
 
 Your data stays in that phone's app storage and is never uploaded. Use *Settings → Backup / Restore* to copy it between devices.
 
-## Online ordering (Customer + Bowl Sowl tabs)
+## Counter orders & customer data
 
-The app opens on two tabs: **Order food** (customers) and **Bowl Sowl** (owner, PIN-protected).
+Staff take orders on a **counter phone**; the owner sees sales and customers live on their own phone.
 
-- **Customers** see recipes marked *Show on customer menu*: name, price, ingredient names and nutrition (never costs). They add to cart, enter name + mobile, pay by **UPI QR** (exact amount, order number in the note) and submit the **UTR**.
-- **Owner → Orders**: new orders arrive as *Payment to verify*. Check PhonePe, then tap **Payment received → Start preparing → Mark ready → Done**. A reused UTR is flagged. Orders have a printable receipt and WhatsApp/call buttons.
-- Payment is confirmed **by the owner**. A plain UPI QR can't notify the app automatically; that needs a payment-gateway merchant account.
+- **Counter** (counter phone): tap items → enter the customer's **mobile number** (returning customers are recognised: name, visit no., last visit; name optional; “No number” for walk-ins) → **📱 UPI QR** (big QR for the exact amount → tap **Payment received** once it shows in PhonePe) or **💵 Cash** → order placed, WhatsApp receipt.
+- **Sales** (owner phone): monthly sales, UPI vs cash, average order, sales per day, best sellers, **estimated gross profit** from recipe costs; **customers** – unique, new, returning, **repeat this month**, top customers, full customer list with visits/spend; CSV export.
+- **Recipes → Edit → “Sell at the counter”** puts a recipe (with its selling price) on the counter menu. Only the owner phone publishes the menu; costs never leave it.
+- Push notifications for every paid order (Settings → Counter orders → Turn on order notifications).
 
-### One-time Netlify setup (needed for ordering)
-Ordering uses a small Netlify Function + Netlify Blobs storage, which only run when the site is **deployed from GitHub** (a dragged zip can't run server code).
-1. Netlify → your existing site → **Site configuration → Build & deploy → Link repository** → GitHub → `pyaarepets/bowlsoul-toolkit`, branch `claude/bowlsoul-recipe-costing-vnmse9` (build settings come from `netlify.toml`).
-2. **Site configuration → Environment variables → Add** `ADMIN_PIN` = a 6+ digit PIN only you know.
-3. **Deploys → Trigger deploy**. Open the site → Bowl Sowl → enter the PIN once per phone.
-4. Turn on *Show on customer menu* for your recipes; share the customer link / QR from *Settings → Online ordering*.
+### Setup
+1. Netlify is linked to this repository (branch `main`).
+2. Netlify → Environment variables → add `ADMIN_PIN` (6+ digits) → Trigger deploy.
+3. Open the site on the counter phone and on your phone, enter the PIN once on each.
 
-### New-order notifications
-*Settings → Online ordering → Turn on order notifications* (or the banner on the Orders page) subscribes that phone to **Web Push**. You get an alert for every new order and every payment to verify, even when the app is closed; tapping it opens Orders. Works in Chrome on Android; on iPhone (iOS 16.4+) only after *Add to Home Screen*. Turn it on separately on each phone you use. Keys are created automatically; to set your own, add `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` env vars.
-
-Local test of the whole flow: `npm run serve:local` (http://localhost:8888, PIN `246810`), then `npm run e2e:orders` and `npm run push-check`.
+Local test: `npm run serve:local` (http://localhost:8888, PIN `246810`) then `npm run e2e:orders` and `npm run push-check`.
 
 ## Features
 

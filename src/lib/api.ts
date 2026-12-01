@@ -1,9 +1,8 @@
-import type { CreateOrderRequest, CreateOrderResponse, CustomerOrderView, Order, OrderStatus, PublicMenu } from '../shared/ordering';
+import type { CreateOrderRequest, Customer, Menu, Order } from '../shared/ordering';
 
-/** Talks to the Netlify Function at /api. Owner token and customer order tokens live in localStorage. */
+/** Talks to the Netlify Function at /api. The PIN login token is stored per phone. */
 const BASE = '/api';
 const OWNER_KEY = 'bs-owner-token';
-const MY_ORDERS_KEY = 'bs-my-orders';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string) {
@@ -20,8 +19,15 @@ const ls = {
   },
 };
 
-async function req<T>(method: string, path: string, body?: unknown, auth?: string | null): Promise<T> {
+export const ownerToken = {
+  get: () => ls.get(OWNER_KEY),
+  set: (t: string) => { ls.set(OWNER_KEY, t); window.dispatchEvent(new Event('bs-owner-change')); },
+  clear: () => { ls.set(OWNER_KEY, null); window.dispatchEvent(new Event('bs-owner-change')); },
+};
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
+  const auth = ownerToken.get();
   try {
     res = await fetch(BASE + path, {
       method,
@@ -32,8 +38,7 @@ async function req<T>(method: string, path: string, body?: unknown, auth?: strin
   } catch {
     throw new ApiError('No internet connection. Please try again.', 0, 'OFFLINE');
   }
-  const type = res.headers.get('content-type') ?? '';
-  if (!type.includes('application/json')) throw new ApiError('Online ordering is not set up on this site yet.', res.status, 'NO_API');
+  if (!(res.headers.get('content-type') ?? '').includes('application/json')) throw new ApiError('Online orders are not set up on this site yet.', res.status, 'NO_API');
   const data = await res.json();
   if (!res.ok) {
     if (res.status === 401 && data.code === 'AUTH') ownerToken.clear();
@@ -42,47 +47,17 @@ async function req<T>(method: string, path: string, body?: unknown, auth?: strin
   return data as T;
 }
 
-export const ownerToken = {
-  get: () => ls.get(OWNER_KEY),
-  set: (t: string) => { ls.set(OWNER_KEY, t); window.dispatchEvent(new Event('bs-owner-change')); },
-  clear: () => { ls.set(OWNER_KEY, null); window.dispatchEvent(new Event('bs-owner-change')); },
-};
-
-export interface MyOrderRef { id: string; token: string; createdAt: number; total: string }
-
-export const myOrders = {
-  list(): MyOrderRef[] {
-    try { return JSON.parse(ls.get(MY_ORDERS_KEY) ?? '[]'); } catch { return []; }
-  },
-  add(r: MyOrderRef) {
-    ls.set(MY_ORDERS_KEY, JSON.stringify([r, ...this.list().filter((x) => x.id !== r.id)].slice(0, 30)));
-  },
-  token(id: string) {
-    return this.list().find((x) => x.id === id)?.token ?? null;
-  },
-};
+export type OrderWithUpi = Order & { upiUri?: string };
 
 export const api = {
   health: () => req<{ ok: boolean; ownerConfigured: boolean }>('GET', '/health'),
-  menu: () => req<PublicMenu>('GET', '/menu'),
-  createOrder: (r: CreateOrderRequest) => req<CreateOrderResponse>('POST', '/orders', r),
-  getOrder: (id: string, t: string) => req<{ order: CustomerOrderView }>('GET', `/orders/${encodeURIComponent(id)}?t=${encodeURIComponent(t)}`),
-  submitUtr: (id: string, t: string, utr: string) => req<{ order: CustomerOrderView }>('POST', `/orders/${encodeURIComponent(id)}/utr`, { t, utr }),
-  cancel: (id: string, t: string) => req<{ order: CustomerOrderView }>('POST', `/orders/${encodeURIComponent(id)}/cancel`, { t }),
   login: (pin: string) => req<{ token: string }>('POST', '/admin/login', { pin }),
-  publishMenu: (menu: PublicMenu) => req<{ ok: boolean; updatedAt: number; items: number }>('PUT', '/admin/menu', menu, ownerToken.get()),
-  orders: (since = 0) => req<{ orders: Order[]; serverTime: number }>('GET', `/admin/orders?since=${since}`, undefined, ownerToken.get()),
-  setStatus: (id: string, status: OrderStatus, note?: string) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/status`, { status, note }, ownerToken.get()),
-};
-
-/** Cart stored on the customer's device. */
-const CART_KEY = 'bs-cart';
-export const cart = {
-  get(): Record<string, number> {
-    try { return JSON.parse(ls.get(CART_KEY) ?? '{}'); } catch { return {}; }
-  },
-  set(c: Record<string, number>) {
-    ls.set(CART_KEY, JSON.stringify(c));
-    window.dispatchEvent(new Event('bs-cart-change'));
-  },
+  menu: () => req<Menu>('GET', '/admin/menu'),
+  publishMenu: (menu: Menu) => req<{ ok: boolean; updatedAt: number; items: number }>('PUT', '/admin/menu', menu),
+  createOrder: (r: CreateOrderRequest) => req<{ order: OrderWithUpi }>('POST', '/admin/orders', r),
+  markPaid: (id: string) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/paid`, {}),
+  cancel: (id: string) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/cancel`, {}),
+  orders: (month?: string) => req<{ month: string; orders: OrderWithUpi[]; serverTime: number }>('GET', `/admin/orders${month ? `?month=${month}` : ''}`),
+  customers: () => req<{ customers: Customer[] }>('GET', '/admin/customers'),
+  customer: (phone: string) => req<{ customer: Customer }>('GET', `/admin/customers/${phone}`),
 };

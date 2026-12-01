@@ -220,22 +220,14 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
 
           <div className="card">
             <div className="card-head">
-              <h2>Customer menu</h2>
-              <span className="small muted">What customers see when ordering</span>
+              <h2>Counter menu</h2>
+              <span className="small muted">Sold from the counter phone</span>
             </div>
-            <label className="row" style={{ gap: 8, marginBottom: 10 }}>
-              <input type="checkbox" style={{ width: 'auto' }} checked={!!d.onMenu} onChange={(e) => set({ onMenu: e.target.checked })} aria-label="Show on customer menu" />
-              <b>Show on customer menu</b>
+            <label className="row" style={{ gap: 8 }}>
+              <input type="checkbox" style={{ width: 'auto' }} checked={!!d.onMenu} onChange={(e) => set({ onMenu: e.target.checked })} aria-label="Sell at the counter" />
+              <b>Sell at the counter</b>
             </label>
-            {d.onMenu && (
-              <>
-                {!(parseDec(d.sellingPrice)?.gt(0)) && <div className="alert warn">Set a <b>selling price</b> above – items without a price are not shown to customers.</div>}
-                <Field label="Short description for customers (optional)" full>
-                  <input value={d.menuDescription ?? ''} onChange={(e) => set({ menuDescription: e.target.value })} placeholder="Creamy oats soaked overnight with peanut butter & banana" maxLength={300} />
-                </Field>
-                <p className="small muted" style={{ marginBottom: 0 }}>Customers see the name, price, ingredient names and nutrition – never your costs or margins.</p>
-              </>
-            )}
+            {d.onMenu && !(parseDec(d.sellingPrice)?.gt(0)) && <div className="alert warn" style={{ marginTop: 10, marginBottom: 0 }}>Set a <b>selling price</b> above – items without a price can't be sold.</div>}
           </div>
 
           <div className="card">

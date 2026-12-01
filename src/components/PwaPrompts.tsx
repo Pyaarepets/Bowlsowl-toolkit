@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useInstall } from '../lib/pwa';
 import { Icon } from './Icon';
@@ -15,6 +15,13 @@ export function UpdateBanner() {
       if (reg) setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
     },
   });
+
+  // The "ready offline" note is informational: hide it by itself so it never blocks the counter.
+  useEffect(() => {
+    if (!offlineReady) return;
+    const t = setTimeout(() => setOfflineReady(false), 4000);
+    return () => clearTimeout(t);
+  }, [offlineReady, setOfflineReady]);
 
   if (needRefresh)
     return (

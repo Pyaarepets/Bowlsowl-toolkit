@@ -15,14 +15,14 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 
-await page.goto(BASE + '#/orders');
+await page.goto(BASE + '#/sales');
 await page.getByLabel('Owner PIN').fill(PIN);
 await page.getByRole('button', { name: 'Unlock' }).click();
-await page.getByRole('heading', { name: 'Orders' }).waitFor();
+await page.getByRole('heading', { name: 'Sales & customers' }).waitFor();
 await page.evaluate(() => navigator.serviceWorker.ready);
 await page.reload(); // make sure the page is controlled by the service worker
 await page.getByRole('button', { name: '🔔 Turn on order notifications' }).waitFor({ timeout: 10000 });
-ok(true, 'Orders page offers "Turn on order notifications" when they are off');
+ok(true, 'Sales page offers "Turn on order notifications" when they are off');
 
 // Try a real subscription (needs the browser's push service; may be unreachable in a sandbox).
 await page.getByRole('button', { name: '🔔 Turn on order notifications' }).click();
@@ -48,7 +48,7 @@ const regId = await new Promise((resolve) => {
 await cdp.send('ServiceWorker.deliverPushMessage', {
   origin: new URL(BASE).origin,
   registrationId: regId,
-  data: JSON.stringify({ title: '🥣 New order ₹317 – Riya', body: '2× Classic PB Overnight Oats\nWaiting for payment · BS-261201-ABCD', tag: 'BS-261201-ABCD', url: '#/orders' }),
+  data: JSON.stringify({ title: '🥣 New order ₹317 – Riya', body: '2× Classic PB Overnight Oats\nWaiting for payment · BS-261201-ABCD', tag: 'BS-261201-ABCD', url: '#/sales' }),
 });
 let shown = [];
 for (let i = 0; i < 20 && !shown.length; i++) {
@@ -57,14 +57,14 @@ for (let i = 0; i < 20 && !shown.length; i++) {
 }
 ok(shown.length === 1, 'service worker shows a notification for a pushed order');
 ok(shown[0].title === '🥣 New order ₹317 – Riya' && shown[0].body.includes('2× Classic PB'), `notification text: "${shown[0]?.title}"`);
-ok(shown[0].tag === 'BS-261201-ABCD' && shown[0].data.url.endsWith('#/orders'), 'tapping it opens the Orders page');
+ok(shown[0].tag === 'BS-261201-ABCD' && shown[0].data.url.endsWith('#/sales'), 'tapping it opens the Sales page');
 ok(shown[0].icon.endsWith('icons/icon-192.png') && shown[0].badge.endsWith('icons/badge-96.png'), 'uses the Bowl Sowl icon + status-bar badge');
 for (const f of ['icons/icon-192.png', 'icons/badge-96.png', 'push-sw.js']) ok((await page.request.get(BASE + f)).ok(), `${f} is served`);
 
 // A second push for the same order replaces (not duplicates) the notification.
 await cdp.send('ServiceWorker.deliverPushMessage', {
   origin: new URL(BASE).origin, registrationId: regId,
-  data: JSON.stringify({ title: '💰 Payment to verify ₹317 – Riya', body: 'UTR 412356789012', tag: 'BS-261201-ABCD', url: '#/orders' }),
+  data: JSON.stringify({ title: '💰 Payment to verify ₹317 – Riya', body: 'UTR 412356789012', tag: 'BS-261201-ABCD', url: '#/sales' }),
 });
 await page.waitForTimeout(800);
 shown = await page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.title));

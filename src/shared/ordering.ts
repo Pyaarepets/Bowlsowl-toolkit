@@ -1,6 +1,6 @@
 /**
- * Shared ordering contract between the app (customer + owner screens) and the
- * Netlify Function API. Never contains cost/margin data – only what customers may see.
+ * Shared contract between the app (counter phone + owner phone) and the Netlify Function.
+ * Staff take orders at the counter; customers are identified by mobile number.
  */
 
 export interface MenuItem {
@@ -8,57 +8,28 @@ export interface MenuItem {
   name: string;
   category: string;
   variant?: string;
-  description?: string;
-  price: string; // ₹ per bowl, decimal string "79.00"
-  ingredients: string[]; // ingredient names only
-  nutrition?: { energy?: string; protein?: string; fiber?: string; carbs?: string; fat?: string; sugar?: string; complete: boolean };
+  price: string; // ₹ per bowl, "79.00"
   available: boolean;
 }
 
 export interface BusinessInfo {
-  name: string; // shown to customers and as UPI payee name
+  name: string; // UPI payee name
   upiId: string; // e.g. 9327382503@ybl
-  acceptingOrders: boolean;
-  message?: string; // optional note shown on the menu (timings etc.)
 }
 
-export interface PublicMenu {
+export interface Menu {
   updatedAt: number;
   business: BusinessInfo;
   items: MenuItem[];
 }
 
-export type OrderStatus =
-  | 'awaiting_payment' // order placed, customer has not submitted payment reference yet
-  | 'payment_to_verify' // customer submitted UTR – owner must check PhonePe/bank
-  | 'paid' // owner confirmed payment
-  | 'preparing'
-  | 'ready'
-  | 'completed'
-  | 'rejected' // owner could not find the payment
-  | 'cancelled';
+export type PaymentMethod = 'upi' | 'cash';
+export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled';
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
-  awaiting_payment: 'Awaiting payment',
-  payment_to_verify: 'Payment to verify',
+  awaiting_payment: 'Waiting for UPI payment',
   paid: 'Paid',
-  preparing: 'Preparing',
-  ready: 'Ready',
-  completed: 'Completed',
-  rejected: 'Payment not found',
   cancelled: 'Cancelled',
-};
-
-/** Allowed owner transitions. */
-export const NEXT_STATUSES: Record<OrderStatus, OrderStatus[]> = {
-  awaiting_payment: ['paid', 'cancelled'],
-  payment_to_verify: ['paid', 'rejected'],
-  paid: ['preparing', 'ready', 'completed'],
-  preparing: ['ready', 'completed'],
-  ready: ['completed'],
-  completed: [],
-  rejected: ['paid', 'cancelled'],
-  cancelled: [],
 };
 
 export interface OrderLine {
@@ -69,46 +40,43 @@ export interface OrderLine {
   lineTotal: string;
 }
 
-export interface OrderEvent {
-  at: number;
-  status: OrderStatus;
-  by: 'customer' | 'owner';
-  note?: string;
-}
-
 export interface Order {
-  id: string; // e.g. BS-261201-K7Q
+  id: string; // BS-261201-K7Q2
   createdAt: number;
   updatedAt: number;
+  paidAt?: number;
   status: OrderStatus;
-  customer: { name: string; phone: string; note?: string };
+  method: PaymentMethod;
+  customer: { phone?: string; name?: string }; // phone missing = walk-in without number
   items: OrderLine[];
   total: string;
+  note?: string;
   upiNote: string;
   upiId: string;
   payeeName: string;
-  utr?: string;
-  duplicateUtrOf?: string; // another order already used this reference
-  rejectReason?: string;
-  history: OrderEvent[];
+  /** Visit number for this customer (1 = first visit), set when paid. */
+  visitNo?: number;
 }
 
-/** What the customer sees about their own order. */
-export type CustomerOrderView = Omit<Order, 'duplicateUtrOf'> & { upiUri: string };
+export interface Customer {
+  phone: string;
+  name?: string;
+  firstVisit: number;
+  lastVisit: number;
+  visits: number; // paid orders
+  spent: string; // ₹ total of paid orders
+  lastOrderId?: string;
+}
 
 export interface CreateOrderRequest {
   items: { id: string; qty: number }[];
-  name: string;
-  phone: string;
+  phone?: string; // optional only for walk-ins without a number
+  name?: string;
+  method: PaymentMethod;
   note?: string;
 }
 
-export interface CreateOrderResponse {
-  order: CustomerOrderView;
-  token: string; // secret that lets this customer view/update their order
-}
-
-/* ---------------- validation helpers (shared client/server) ---------------- */
+/* ---------------- helpers (shared client/server) ---------------- */
 
 /** Indian mobile number → 10 digits, or null. Accepts +91, 0 prefix, spaces, dashes. */
 export function normalizePhone(input: string): string | null {
@@ -120,17 +88,11 @@ export function normalizePhone(input: string): string | null {
   return /^[6-9]\d{9}$/.test(d) ? d : null;
 }
 
-/** UPI reference: 12-digit UTR, or an app transaction ID (letters/digits, 10–35). */
-export function normalizeUtr(input: string): string | null {
-  const v = String(input ?? '').replace(/\s/g, '').toUpperCase();
-  return /^[A-Z0-9]{10,35}$/.test(v) ? v : null;
-}
-
 export function isValidVpa(vpa: string): boolean {
   return /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9.\-_]{1,63}$/.test(String(vpa ?? '').trim());
 }
 
-/** Standard UPI deep link (works as QR content and as a tap-to-pay link). */
+/** Standard UPI deep link – used as QR content. '@' kept readable for app compatibility. */
 export function buildUpiUri(o: { upiId: string; payeeName: string; amount: string; note: string }): string {
   const p = new URLSearchParams();
   p.set('pa', o.upiId.trim());
@@ -138,9 +100,19 @@ export function buildUpiUri(o: { upiId: string; payeeName: string; amount: strin
   p.set('am', o.amount);
   p.set('cu', 'INR');
   p.set('tn', o.note);
-  // Keep '@' readable in the payee address – some UPI apps don't decode %40.
   return `upi://pay?${p.toString().replace(/\+/g, '%20').replace(/%40/g, '@')}`;
 }
 
-export const MAX_QTY = 20;
-export const MAX_LINES = 30;
+/** Calendar month (IST) of a timestamp: "2026-12". Orders are stored per month. */
+export function monthKey(ms: number): string {
+  return new Date(ms + 330 * 60000).toISOString().slice(0, 7);
+}
+
+/** Month of an order from its id "BS-261201-XXXX" → "2026-12". */
+export function monthOfOrderId(id: string): string | null {
+  const m = /^BS-(\d{2})(\d{2})\d{2}-[A-Z0-9]{4}$/.exec(id);
+  return m ? `20${m[1]}-${m[2]}` : null;
+}
+
+export const MAX_QTY = 50;
+export const MAX_LINES = 40;

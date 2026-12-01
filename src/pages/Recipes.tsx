@@ -64,7 +64,7 @@ export default function Recipes({ data }: { data: AppData }) {
               <div className="row">
                 <span className="badge">{r.category}</span>
                 {!c.complete && <span className="badge amber">⚠ Incomplete</span>}
-                {r.onMenu && <span className="badge green">On menu</span>}
+                {r.onMenu && <span className="badge green">At counter</span>}
                 <span className="spacer" />
                 <MarginBadge margin={p?.grossMargin ?? null} />
               </div>

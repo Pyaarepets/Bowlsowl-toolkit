@@ -31,8 +31,8 @@ export function PushCard({ compact }: { compact?: boolean }) {
 
   const body = (
     <>
-      {state === 'on' && <p className="small" style={{ margin: '0 0 8px' }}>🔔 <b>On.</b> This phone gets an alert for every new order and payment to verify – even when the app is closed.</p>}
-      {state === 'off' && <p className="small" style={{ margin: '0 0 8px' }}>Get an alert on this phone the moment a customer orders or pays – even when the app is closed.</p>}
+      {state === 'on' && <p className="small" style={{ margin: '0 0 8px' }}>🔔 <b>On.</b> This phone gets an alert for every paid order from the counter – even when the app is closed.</p>}
+      {state === 'off' && <p className="small" style={{ margin: '0 0 8px' }}>Get an alert on this phone for every order paid at the counter – even when the app is closed.</p>}
       {state === 'denied' && <p className="small" style={{ margin: '0 0 8px', color: 'var(--red)' }}>Notifications are blocked for this site. Open your browser's site settings (🔒 next to the address) → Notifications → Allow, then reload.</p>}
       {state === 'ios-install' && <p className="small" style={{ margin: '0 0 8px' }}>On iPhone, notifications only work from the installed app: tap <b>Share ↑ → Add to Home Screen</b>, open Bowl Sowl from the new icon, then turn notifications on here.</p>}
       {state === 'unsupported' && <p className="small" style={{ margin: '0 0 8px' }}>This browser can't receive notifications. On Android use Chrome; on iPhone use Safari and add the app to your Home Screen.</p>}

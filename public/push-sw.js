@@ -17,14 +17,14 @@ self.addEventListener('push', (event) => {
       icon: scope + 'icons/icon-192.png',
       badge: scope + 'icons/badge-96.png',
       vibrate: [200, 100, 200],
-      data: { url: scope + (data.url || '#/orders') },
+      data: { url: scope + (data.url || '#/sales') },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || self.registration.scope + '#/orders';
+  const url = (event.notification.data && event.notification.data.url) || self.registration.scope + '#/sales';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
       for (const w of wins) {

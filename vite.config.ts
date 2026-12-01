@@ -29,8 +29,8 @@ export default defineConfig({
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
-          { name: 'Order food', url: './#/order', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
-          { name: 'Orders', url: './#/orders', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Counter', url: './#/counter', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Sales', url: './#/sales', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
           { name: 'New recipe', url: './#/recipes/new', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
           { name: 'Ingredients', url: './#/ingredients', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
         ],
