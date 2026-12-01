@@ -23,7 +23,7 @@ export default function SettingsPage({ data }: { data: AppData }) {
 
   const backup = async () => {
     const b = await exportBackup();
-    download(`bowlsoul-backup-${today()}.json`, JSON.stringify(b, null, 2), 'application/json');
+    download(`bowl-sowl-backup-${today()}.json`, JSON.stringify(b, null, 2), 'application/json');
     setMsg({ kind: 'info', text: 'Backup downloaded. Keep it somewhere safe (Google Drive, email to yourself…).' });
   };
 
@@ -89,7 +89,7 @@ export default function SettingsPage({ data }: { data: AppData }) {
         <div className="card">
           <h2 style={{ marginBottom: 12 }}>Data</h2>
           <div className="row">
-            <button className="btn" disabled={data.ingredients.length > 0} onClick={() => loadSampleData().then(() => setMsg({ kind: 'info', text: 'Sample BowlSoul data loaded.' })).catch((e) => setMsg({ kind: 'error', text: e.message }))}>
+            <button className="btn" disabled={data.ingredients.length > 0} onClick={() => loadSampleData().then(() => setMsg({ kind: 'info', text: 'Sample Bowl Sowl data loaded.' })).catch((e) => setMsg({ kind: 'error', text: e.message }))}>
               Load sample data
             </button>
             <button

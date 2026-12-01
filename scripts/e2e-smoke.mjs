@@ -18,7 +18,7 @@ const ok = (cond, msg) => { if (!cond) throw new Error('FAILED: ' + msg); consol
 const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 
 await page.goto(URL);
-await page.getByText('Welcome to BowlSoul Costing').waitFor();
+await page.getByText('Welcome to Bowl Sowl Costing').waitFor();
 ok(true, 'app loads with empty state');
 
 // --- Phase 1: add ingredient through the form
@@ -74,7 +74,7 @@ await page.goto(URL + '#/settings');
 await page.getByRole('button', { name: 'Delete all data' }).click();
 await page.getByText('All data deleted.').waitFor();
 await page.getByRole('button', { name: 'Load sample data' }).click();
-await page.getByText('Sample BowlSoul data loaded.').waitFor();
+await page.getByText('Sample Bowl Sowl data loaded.').waitFor();
 ok(true, 'sample data loaded');
 
 await page.goto(URL + '#/dashboard');
@@ -159,7 +159,7 @@ await page.getByRole('button', { name: 'Delete all data' }).click();
 await page.getByText('All data deleted.').waitFor();
 await page.goto(URL + '#/ingredients');
 await page.getByText('No ingredients yet').waitFor();
-await page.locator('input[aria-label="CSV file"]').setInputFiles({ name: 'bowlsoul-purchase-history.csv', mimeType: 'text/csv', buffer: (await import('node:fs')).readFileSync(csvPath) });
+await page.locator('input[aria-label="CSV file"]').setInputFiles({ name: 'bowl-sowl-purchase-history.csv', mimeType: 'text/csv', buffer: (await import('node:fs')).readFileSync(csvPath) });
 await page.getByText('Import ingredients from CSV').waitFor();
 const newIng = await page.locator('.modal .metric').first().locator('.value').innerText();
 ok(Number(newIng) === ingCount, `import preview: ${newIng} new ingredients (expected ${ingCount})`);
@@ -177,7 +177,7 @@ await page.getByRole('button', { name: 'Template' }).click();
 await page.getByText('Excel / Sheets template').waitFor();
 const [tpl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download template' }).click()]);
 const tplText = (await import('node:fs')).readFileSync(await tpl.path(), 'utf8');
-ok(tpl.suggestedFilename() === 'bowlsoul-import-template.csv' && tplText.includes('Rolled Oats') && tplText.includes('EXAMPLE'), 'template downloads with my ingredients pre-filled');
+ok(tpl.suggestedFilename() === 'bowl-sowl-import-template.csv' && tplText.includes('Rolled Oats') && tplText.includes('EXAMPLE'), 'template downloads with my ingredients pre-filled');
 await page.locator('.modal-foot').getByRole('button', { name: 'Close' }).click();
 
 // --- Mobile layout

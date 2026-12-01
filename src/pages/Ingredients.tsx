@@ -58,7 +58,7 @@ export default function Ingredients({ data }: { data: AppData }) {
         {list.length === 0 ? (
           <div className="empty">
             <h3>{data.ingredients.length ? 'No matches' : 'No ingredients yet'}</h3>
-            <p>{data.ingredients.length ? 'Try another search.' : 'Add your first ingredient, or load the BowlSoul sample data in Settings.'}</p>
+            <p>{data.ingredients.length ? 'Try another search.' : 'Add your first ingredient, or load the Bowl Sowl sample data in Settings.'}</p>
           </div>
         ) : (
           <div className="table-wrap">

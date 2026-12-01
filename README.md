@@ -1,8 +1,8 @@
-# BowlSoul – Smart Recipe Costing Calculator
+# Bowl Sowl – Smart Recipe Costing Calculator
 
-*Healthy Bites, Happy Souls.*
+*Healthy Bites ♥ Happy Souls*
 
-A lightweight, offline-first web app for recording ingredient purchase prices and working out the exact direct cost, gross profit and margin of every BowlSoul recipe.
+A lightweight, offline-first web app for recording ingredient purchase prices and working out the exact direct cost, gross profit and margin of every Bowl Sowl recipe.
 
 ## Run it
 
@@ -17,7 +17,7 @@ Everything is saved in your browser's IndexedDB on this device, so there's no ac
 
 ## Install it on your phone (works offline)
 
-BowlSoul is an installable app (PWA). It opens full-screen from your home screen and works with no internet.
+Bowl Sowl is an installable app (PWA). It opens full-screen from your home screen and works with no internet.
 
 1. Put it online once (free): run `npm run build`, then drag the `dist` folder onto **https://app.netlify.com/drop**. Installing needs an `https://` address, so the Wi-Fi `http://192.168…` address can't install it.
 2. Open that link on your phone:
@@ -38,7 +38,7 @@ Your data stays in that phone's app storage and is never uploaded. Use *Settings
 | Nutrition | Optional label values per ingredient (energy, protein, carbs, sugar, fat, fiber per 100 g / 100 ml / piece). Every recipe shows nutrition **per bowl** from the grams/ml used. Ingredients without data are flagged and their totals shown as “≥”, never assumed zero. |
 | Pricing | Gross profit, gross margin, food cost % and markup (shown separately). Suggested prices for 40–65% margins, rounded **up** to ₹79/₹89/₹99… (or ₹5 / ₹10), with the actual margin after rounding. |
 | Dashboard | Totals, average/highest/lowest recipe cost, highest-cost ingredient, top margins, recent price changes, recipe search and filter. |
-| CSV import | *Ingredients → Import CSV* restores ingredients and purchases from a BowlSoul CSV (Purchase history = full price history, Inventory = latest purchase) or from the Excel template (*Ingredients → Template*: pre-filled with your ingredients, column guide included, EXAMPLE rows ignored). Shows a preview first. Never deletes or overwrites; duplicates are skipped, so importing the same file twice is safe. Recipes are restored from the JSON backup. |
+| CSV import | *Ingredients → Import CSV* restores ingredients and purchases from a Bowl Sowl CSV (Purchase history = full price history, Inventory = latest purchase) or from the Excel template (*Ingredients → Template*: pre-filled with your ingredients, column guide included, EXAMPLE rows ignored). Shows a preview first. Never deletes or overwrites; duplicates are skipped, so importing the same file twice is safe. Recipes are restored from the JSON backup. |
 | Reports | Printable recipe cost sheets. CSV export of inventory, recipe costing, purchase history and cost history. Recipe cost over time. |
 
 ## Costing rules

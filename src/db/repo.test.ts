@@ -135,6 +135,6 @@ describe('repository', () => {
     await importBackup(backup);
     expect(await db.ingredients.count()).toBe(2);
     expect(await db.recipes.count()).toBe(1);
-    await expect(importBackup({ foo: 1 })).rejects.toThrow(/not a BowlSoul backup/);
+    await expect(importBackup({ foo: 1 })).rejects.toThrow(/not a Bowl Sowl backup/);
   });
 });

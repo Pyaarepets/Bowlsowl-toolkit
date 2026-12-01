@@ -41,7 +41,7 @@ export function inventoryCsv(data: InventorySource): string {
 }
 
 export function exportInventoryCsv(data: InventorySource) {
-  download(`bowlsoul-inventory-${today()}.csv`, inventoryCsv(data));
+  download(`bowl-sowl-inventory-${today()}.csv`, inventoryCsv(data));
 }
 
 /** Purchase history: one row per purchase (ingredients without purchases get one row). Full restore of ingredients. */
@@ -66,7 +66,7 @@ export function purchasesCsv(data: Pick<AppData, 'ingredients' | 'purchases'>): 
 }
 
 export function exportPurchasesCsv(data: Pick<AppData, 'ingredients' | 'purchases'>) {
-  download(`bowlsoul-purchase-history-${today()}.csv`, purchasesCsv(data));
+  download(`bowl-sowl-purchase-history-${today()}.csv`, purchasesCsv(data));
 }
 
 export const TEMPLATE_HEAD = ['Ingredient', 'Category', 'Measured in', 'Purchase date', 'Supplier', 'Price (₹)', 'Quantity', 'Unit', 'Usable qty', 'Usable unit', 'Expiry', 'Notes', ...NUTRITION_HEAD];
@@ -88,7 +88,7 @@ export function templateCsv(ingredients: Ingredient[] = []): string {
 }
 
 export function downloadImportTemplate(ingredients: Ingredient[] = []) {
-  download('bowlsoul-import-template.csv', templateCsv(ingredients));
+  download('bowl-sowl-import-template.csv', templateCsv(ingredients));
 }
 
 function summaryRow(data: AppData, r: Recipe, c: RecipeCosting): Cell[] {
@@ -108,7 +108,7 @@ const SUMMARY_HEAD = ['Product', 'Variant', 'Category', 'Cost complete', 'Ingred
 export function exportRecipesCsv(data: AppData) {
   const rows: Cell[][] = [SUMMARY_HEAD];
   for (const r of data.recipes) rows.push(summaryRow(data, r, data.costings.get(r.id)!));
-  download(`bowlsoul-recipe-costing-${today()}.csv`, toCsv(rows));
+  download(`bowl-sowl-recipe-costing-${today()}.csv`, toCsv(rows));
 }
 
 export function exportRecipeDetailCsv(data: AppData, r: Recipe) {
@@ -121,7 +121,7 @@ export function exportRecipeDetailCsv(data: AppData, r: Recipe) {
   rows.push(['Wastage', r.wastageType === 'percent' ? `${r.wastageValue}% of ingredients` : `₹${r.wastageValue} per bowl`, '', '', '', '', r2(c.wastageCost)]);
   rows.push(['Total direct cost per bowl', '', '', '', '', '', r2(c.totalCost)]);
   const slug = r.productName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  download(`bowlsoul-${slug}-${today()}.csv`, toCsv(rows));
+  download(`bowl-sowl-${slug}-${today()}.csv`, toCsv(rows));
 }
 
 export function exportSnapshotsCsv(data: AppData, snapshots: { recipeId: string; createdAt: number; reason: string; totalCost: string; ingredientCost: string; packagingCost: string; complete: boolean; sellingPrice?: string }[]) {
@@ -129,5 +129,5 @@ export function exportSnapshotsCsv(data: AppData, snapshots: { recipeId: string;
   const rows: Cell[][] = [['Recipe', 'Date', 'Reason', 'Complete', 'Ingredient cost / bowl', 'Packaging / bowl', 'Total cost / bowl', 'Selling price']];
   for (const s of [...snapshots].sort((a, b) => a.createdAt - b.createdAt))
     rows.push([names.get(s.recipeId) ?? '(deleted)', new Date(s.createdAt).toISOString(), s.reason, s.complete ? 'Yes' : 'No', dec(s.ingredientCost).toFixed(2), dec(s.packagingCost).toFixed(2), dec(s.totalCost).toFixed(2), s.sellingPrice]);
-  download(`bowlsoul-cost-history-${today()}.csv`, toCsv(rows));
+  download(`bowl-sowl-cost-history-${today()}.csv`, toCsv(rows));
 }

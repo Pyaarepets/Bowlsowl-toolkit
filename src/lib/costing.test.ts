@@ -16,7 +16,7 @@ function batch(ingredientId: string, price: string, quantity: string, unit: Purc
 }
 
 describe('ingredient cost per unit', () => {
-  it('matches the BowlSoul examples exactly', () => {
+  it('matches the Bowl Sowl examples exactly', () => {
     expect(batchUnitCost(batch('o', '200', '1', 'kg'), ing('o', 'mass')).toString()).toBe('0.2'); // ₹0.20/g
     expect(batchUnitCost(batch('m', '70', '1', 'l'), ing('m', 'volume')).toString()).toBe('0.07'); // ₹0.07/ml
     expect(batchUnitCost(batch('c', '180', '250', 'g'), ing('c', 'mass')).toString()).toBe('0.72');

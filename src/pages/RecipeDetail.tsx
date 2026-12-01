@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { AppData } from '../lib/useData';
-import { Icon, Logo } from '../components/Icon';
+import { Icon, Wordmark } from '../components/Icon';
 import { Change, Metric, NumInput, Sparkline, Warnings, MarginBadge } from '../components/ui';
 import { CostBreakdown, wastageLabel } from '../components/RecipeCost';
 import { NutritionCard } from '../components/NutritionCard';
@@ -78,7 +78,7 @@ export default function RecipeDetail({ id, data }: { id: string; data: AppData }
   return (
     <>
       <div className="print-only" style={{ marginBottom: 12 }}>
-        <div className="row"><Logo size={28} /><b style={{ fontFamily: 'var(--serif)', fontSize: '1.2rem' }}>BowlSoul</b><span className="muted">Healthy Bites, Happy Souls. · Recipe cost sheet · {fmtDate(new Date().toISOString().slice(0, 10))}</span></div>
+        <div className="row"><Wordmark height={40} /><span className="muted">Recipe cost sheet · {fmtDate(new Date().toISOString().slice(0, 10))}</span></div>
       </div>
       <div className="page-head">
         <div>

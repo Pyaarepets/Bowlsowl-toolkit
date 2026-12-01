@@ -19,7 +19,7 @@ export function UpdateBanner() {
   if (needRefresh)
     return (
       <div className="toast" role="status">
-        <span>A new version of BowlSoul is available.</span>
+        <span>A new version of Bowl Sowl is available.</span>
         <button className="btn sm" onClick={() => setNeedRefresh(false)}>Later</button>
         <button className="btn sm primary" onClick={() => updateServiceWorker(true)}>Update</button>
       </div>
@@ -27,7 +27,7 @@ export function UpdateBanner() {
   if (offlineReady)
     return (
       <div className="toast" role="status">
-        <span>✓ BowlSoul is ready to work offline.</span>
+        <span>✓ Bowl Sowl is ready to work offline.</span>
         <button className="btn sm" onClick={() => setOfflineReady(false)}>OK</button>
       </div>
     );
@@ -42,10 +42,10 @@ export function InstallCard() {
     <div className="card">
       <h2 style={{ marginBottom: 8 }}>Install on your phone</h2>
       {installed || done ? (
-        <p className="small" style={{ margin: 0 }}>✓ BowlSoul is installed as an app on this device. It opens full-screen and works offline.</p>
+        <p className="small" style={{ margin: 0 }}>✓ Bowl Sowl is installed as an app on this device. It opens full-screen and works offline.</p>
       ) : canPrompt ? (
         <>
-          <p className="small muted" style={{ marginTop: 0 }}>Add BowlSoul to your home screen. It opens like a normal app, full-screen, and works without internet.</p>
+          <p className="small muted" style={{ marginTop: 0 }}>Add Bowl Sowl to your home screen. It opens like a normal app, full-screen, and works without internet.</p>
           <button className="btn primary" onClick={async () => setDone(await install())}><Icon name="download" /> Install app</button>
         </>
       ) : ios ? (

@@ -286,7 +286,7 @@ export async function exportBackup(): Promise<Backup> {
 export async function importBackup(data: unknown) {
   const b = data as Backup;
   if (!b || b.app !== 'bowlsoul-costing' || !Array.isArray(b.ingredients) || !Array.isArray(b.purchases) || !Array.isArray(b.recipes))
-    throw new ValidationError(['This file is not a BowlSoul backup']);
+    throw new ValidationError(['This file is not a Bowl Sowl backup']);
   await db.transaction('rw', [db.ingredients, db.purchases, db.recipes, db.snapshots, db.settings], async () => {
     await Promise.all([db.ingredients.clear(), db.purchases.clear(), db.recipes.clear(), db.snapshots.clear(), db.settings.clear()]);
     await db.ingredients.bulkAdd(b.ingredients);

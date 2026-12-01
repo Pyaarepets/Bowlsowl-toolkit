@@ -1,4 +1,4 @@
-import { Icon, Logo } from './components/Icon';
+import { Icon, Wordmark } from './components/Icon';
 import { useRoute } from './lib/route';
 import { useData } from './lib/useData';
 import Dashboard from './pages/Dashboard';
@@ -40,12 +40,8 @@ export default function App() {
     <>
       <header className="topbar">
         <div className="topbar-inner">
-          <a className="brand" href="#/dashboard">
-            <Logo />
-            <div>
-              <div className="brand-name">BowlSoul</div>
-              <div className="brand-tag">Healthy Bites, Happy Souls.</div>
-            </div>
+          <a className="brand" href="#/dashboard" aria-label="Bowl Sowl – Dashboard">
+            <Wordmark />
           </a>
           <nav className="nav" aria-label="Main">
             {NAV.map(([key, label]) => (

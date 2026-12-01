@@ -10,7 +10,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const page = await ctx.newPage();
 await page.goto(URL);
-await page.getByText('Welcome to BowlSoul Costing').waitFor();
+await page.getByText('Welcome to Bowl Sowl Costing').waitFor();
 
 const manifest = await (await page.request.get(URL + 'manifest.webmanifest')).json();
 ok(manifest.display === 'standalone' && manifest.icons.some((i) => i.sizes === '512x512'), 'manifest: standalone + 512px icon');
@@ -29,7 +29,7 @@ await page.goto(URL + '#/settings');
 await page.getByText('Install on your phone').waitFor();
 ok(true, 'install card shown in Settings');
 await page.getByRole('button', { name: 'Load sample data' }).click();
-await page.getByText('Sample BowlSoul data loaded.').waitFor();
+await page.getByText('Sample Bowl Sowl data loaded.').waitFor();
 await ctx.setOffline(true);
 await page.goto(URL + '#/recipes');
 await page.getByText('Classic PB Overnight Oats').waitFor({ timeout: 10000 });

@@ -63,7 +63,7 @@ export default function Reports({ data }: { data: AppData }) {
 
       <div className="stack">
         <div className="card">
-          <div className="card-head"><h2>Recipe costing report</h2><span className="small muted">per serving · tap a row for the full cost sheet (printable)</span></div>
+          <div className="card-head"><h2>Recipe costing report</h2><span className="small muted">per bowl · tap a row for the full cost sheet (printable)</span></div>
           <div className="table-wrap">
             <table>
               <thead><tr><th>Recipe</th><th className="num">Ingredients</th><th className="num">Wastage</th><th className="num">Packaging</th><th className="num">Consumables</th><th className="num">Total cost</th><th className="num">Price</th><th className="num">Gross profit</th><th className="num">Margin</th><th className="num">Food cost</th></tr></thead>

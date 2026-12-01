@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AppData } from '../lib/useData';
 import { Change, MarginBadge, Metric } from '../components/ui';
-import { Icon } from '../components/Icon';
+import { Icon, Wordmark } from '../components/Icon';
 import { batchUnitCost, changePct, sortBatches } from '../lib/costing';
 import { Decimal, ZERO, money, unitMoney } from '../lib/decimal';
 import { STANDARD_UNIT, UNITS } from '../lib/units';
@@ -53,11 +53,12 @@ export default function Dashboard({ data }: { data: AppData }) {
   if (!data.ingredients.length && !data.recipes.length) {
     return (
       <div className="card empty" style={{ maxWidth: 620, margin: '40px auto' }}>
-        <h1 style={{ marginBottom: 8 }}>Welcome to BowlSoul Costing</h1>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><Wordmark height={110} /></div>
+        <h1 style={{ marginBottom: 8 }}>Welcome to Bowl Sowl Costing</h1>
         <p>Record what you pay suppliers, build recipes from your ingredients, and see the exact cost, profit and margin of every bowl.</p>
         <div className="row" style={{ justifyContent: 'center', marginTop: 16 }}>
           <button className="btn primary" onClick={() => go('ingredients')}><Icon name="plus" /> Add first ingredient</button>
-          <button className="btn" onClick={() => loadSampleData().catch((e) => alert(e.message))}>Load BowlSoul sample data</button>
+          <button className="btn" onClick={() => loadSampleData().catch((e) => alert(e.message))}>Load Bowl Sowl sample data</button>
         </div>
       </div>
     );
@@ -78,7 +79,7 @@ export default function Dashboard({ data }: { data: AppData }) {
       {missing.length > 0 && <div className="alert warn">⚠ Missing purchase cost: {missing.map((m) => m.name).join(', ')}</div>}
 
       <div className="metrics">
-        <Metric accent label="Average recipe cost" value={avg ? money(avg) : '—'} hint={`per serving · ${complete.length} complete recipe${complete.length === 1 ? '' : 's'}`} />
+        <Metric accent label="Average recipe cost" value={avg ? money(avg) : '—'} hint={`per bowl · ${complete.length} complete recipe${complete.length === 1 ? '' : 's'}`} />
         <Metric label="Ingredients" value={data.ingredients.length} hint={missing.length ? `${missing.length} without price` : 'all priced'} />
         <Metric label="Recipes" value={data.recipes.length} hint={all.length - complete.length ? `${all.length - complete.length} incomplete` : 'all costed'} />
         <Metric label="Most expensive recipe" value={byCost[0] ? money(byCost[0].c.totalCost) : '—'} hint={byCost[0]?.r.productName} />
@@ -132,7 +133,7 @@ export default function Dashboard({ data }: { data: AppData }) {
         </div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Recipe</th><th>Category</th><th className="num">Cost / serving</th><th className="num">Price</th><th className="num">Profit</th><th className="num">Margin</th><th className="num">Food cost</th></tr></thead>
+            <thead><tr><th>Recipe</th><th>Category</th><th className="num">Cost / bowl</th><th className="num">Price</th><th className="num">Profit</th><th className="num">Margin</th><th className="num">Food cost</th></tr></thead>
             <tbody>
               {filtered.map(({ r, c, p }) => (
                 <tr key={r.id} className="click" onClick={() => go('recipes/' + r.id)}>

@@ -10,18 +10,18 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt', // ask before updating so an open form is never lost
       injectRegister: false,
-      includeAssets: ['icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'],
+      includeAssets: ['icons/apple-touch-icon.png', 'icons/favicon-32.png', 'brand/wordmark.png'],
       manifest: {
         id: './',
-        name: 'BowlSoul – Recipe Costing',
-        short_name: 'BowlSoul',
-        description: 'Ingredient prices, recipe costs and margins for BowlSoul. Healthy Bites, Happy Souls.',
+        name: 'Bowl Sowl – Recipe Costing',
+        short_name: 'Bowl Sowl',
+        description: 'Ingredient prices, recipe costs and margins for Bowl Sowl. Healthy Bites ♥ Happy Souls.',
         start_url: './#/dashboard',
         scope: './',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#faf6ee',
-        theme_color: '#1f3d2e',
+        background_color: '#f9f2ea',
+        theme_color: '#f9f2ea',
         categories: ['business', 'food', 'productivity'],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },

@@ -3,7 +3,7 @@ import { money } from '../lib/decimal';
 
 const COLORS = { ing: '#3a7357', waste: '#c9a35a', pack: '#8fb69b', cons: '#d9c7a6' };
 
-/** Per-serving cost breakdown with a proportion bar. */
+/** Per-bowl cost breakdown with a proportion bar. */
 export function CostBreakdown({ c, wastageLabel }: { c: RecipeCosting; wastageLabel: string }) {
   const total = c.totalCost.toNumber() || 1;
   const parts = [

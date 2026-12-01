@@ -159,7 +159,7 @@ export function buildImportPlan(text: string, existing: Ingredient[], existingPu
 
   if (col.name < 0) {
     if (head.includes('product')) throw new ImportError('This is a recipe CSV. Recipes can only be restored from the full backup (.json) in Settings → Restore from backup.');
-    throw new ImportError('Could not find an "Ingredient" column. Use a CSV exported from BowlSoul, or download the template.');
+    throw new ImportError('Could not find an "Ingredient" column. Use a CSV exported from Bowl Sowl, or download the template.');
   }
   const kind: ImportPlan['kind'] = head.includes('latest price') ? 'inventory' : 'purchases';
   const get = (r: string[], f: Field) => (col[f] >= 0 ? (r[col[f]] ?? '').trim() : '');

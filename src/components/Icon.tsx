@@ -25,15 +25,14 @@ export function Icon({ name, size = 18 }: { name: keyof typeof P | string; size?
   );
 }
 
+const BASE = import.meta.env.BASE_URL;
+
+/** Full "Bowl Sowl" wordmark with tagline (from the brand logo). */
+export function Wordmark({ height = 48 }: { height?: number }) {
+  return <img src={`${BASE}brand/wordmark.png`} alt="Bowl Sowl – Healthy Bites, Happy Souls" height={height} style={{ height, width: 'auto', display: 'block' }} />;
+}
+
+/** Square bowl mark (app icon). */
 export function Logo({ size = 34 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="32" r="30" fill="#f6efe1" />
-      <path d="M12 30h40a20 20 0 0 1-40 0z" fill="#3a7357" />
-      <path d="M24 26c0-5 4-9 8-9-1 4-3 7-8 9zm9 0c3-6 9-8 13-7-3 4-8 6-13 7z" fill="#7fae8c" />
-      <circle cx="25" cy="38" r="2.4" fill="#f6efe1" />
-      <circle cx="39" cy="38" r="2.4" fill="#f6efe1" />
-      <path d="M27 44c3 2 7 2 10 0" stroke="#f6efe1" strokeWidth="2" fill="none" strokeLinecap="round" />
-    </svg>
-  );
+  return <img src={`${BASE}icons/icon-192.png`} alt="" width={size} height={size} style={{ borderRadius: size / 4, display: 'block' }} />;
 }
