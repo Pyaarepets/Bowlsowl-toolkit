@@ -1,0 +1,134 @@
+// End-to-end smoke test: drives the real app in Chromium.
+// Usage: npm run build && (npx vite preview --port 4173 &) && npm run e2e
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const URL = process.env.APP_URL ?? 'http://localhost:4173/';
+const SHOTS = process.env.SHOTS_DIR;
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'DELETE' : undefined));
+
+const ok = (cond, msg) => { if (!cond) throw new Error('FAILED: ' + msg); console.log('✓ ' + msg); };
+const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+
+await page.goto(URL);
+await page.getByText('Welcome to BowlSoul Costing').waitFor();
+ok(true, 'app loads with empty state');
+
+// --- Phase 1: add ingredient through the form
+await page.goto(URL + '#/ingredients');
+await page.getByRole('button', { name: 'Add ingredient' }).click();
+await page.getByPlaceholder('Rolled Oats').fill('Test Oats');
+await page.getByPlaceholder('Grains').fill('Grains');
+await page.getByLabel('Purchase price').fill('200');
+await page.getByLabel('Purchased quantity').fill('1');
+await page.getByLabel('Purchase unit').selectOption('kg');
+await page.getByText('Cost: ₹0.2000/g').waitFor();
+ok(true, 'live cost preview ₹0.2000/g for ₹200/1 kg');
+await page.getByRole('button', { name: 'Save ingredient' }).click();
+await page.getByRole('heading', { name: 'Test Oats' }).waitFor();
+ok(await page.getByText('₹0.2000').first().isVisible(), 'ingredient detail shows cost per gram');
+
+// Validation: negative price rejected
+await page.goto(URL + '#/ingredients');
+await page.getByRole('button', { name: 'Add ingredient' }).click();
+await page.getByPlaceholder('Rolled Oats').fill('Bad Milk');
+await page.getByPlaceholder('Grains').fill('Dairy');
+await page.getByLabel('Purchase price').fill('-5');
+await page.getByLabel('Purchased quantity').fill('1');
+await page.getByRole('button', { name: 'Save ingredient' }).click();
+await page.getByText('Purchase price cannot be negative').first().waitFor();
+ok(true, 'negative price is rejected');
+await page.getByRole('button', { name: 'Cancel' }).click();
+
+// --- Load sample data for richer flows
+await page.goto(URL + '#/settings');
+await page.getByRole('button', { name: 'Delete all data' }).click();
+await page.getByText('All data deleted.').waitFor();
+await page.getByRole('button', { name: 'Load sample data' }).click();
+await page.getByText('Sample BowlSoul data loaded.').waitFor();
+ok(true, 'sample data loaded');
+
+await page.goto(URL + '#/dashboard');
+await page.getByText('Average recipe cost').waitFor();
+await shot('dashboard');
+
+// --- Recipe detail: Classic PB Overnight Oats
+await page.goto(URL + '#/recipes');
+await page.getByText('Classic PB Overnight Oats').click();
+await page.getByRole('heading', { name: 'Classic PB Overnight Oats' }).waitFor();
+const costText = await page.locator('.metric.accent .value').innerText();
+console.log('  cost/serving =', costText);
+await shot('recipe-detail');
+
+// --- Price update: milk goes up, recipe recalculates, history kept
+await page.goto(URL + '#/ingredients');
+await page.getByRole('cell', { name: 'Milk' }).click();
+await page.getByRole('button', { name: 'Add purchase' }).click();
+await page.getByLabel('Purchase price').fill('90');
+await page.getByLabel('Purchased quantity').fill('1');
+await page.getByLabel('Purchase unit').selectOption('l');
+await page.getByText('Previous purchase', { exact: true }).waitFor();
+ok(await page.locator('.compare .up').isVisible(), 'price increase highlighted vs previous purchase');
+await shot('purchase-modal');
+await page.getByRole('button', { name: 'Add purchase', exact: true }).last().click();
+await page.locator('table tbody tr').nth(2).waitFor();
+ok((await page.locator('table tbody tr').count()) === 3, 'milk now has 3 purchase records (history preserved)');
+
+await page.goto(URL + '#/recipes');
+await page.getByText('Classic PB Overnight Oats').click();
+const newCost = await page.locator('.metric.accent .value').innerText();
+ok(newCost !== costText, `recipe recalculated after price change (${costText} → ${newCost})`);
+ok(await page.getByText('Price change').first().isVisible(), 'cost history snapshot recorded');
+
+// --- Create a recipe through the builder
+await page.goto(URL + '#/recipes/new');
+await page.getByPlaceholder('Classic PB Overnight Oats').fill('Mini Oats Cup');
+await page.getByPlaceholder('Overnight Oats', { exact: true }).fill('Cups');
+await page.locator('select[aria-label="+ Quick add ingredient…"]').selectOption({ label: 'Rolled Oats' });
+await page.locator('input[aria-label="Recipe quantity"]').last().fill('100');
+await page.locator('select[aria-label="+ Quick add ingredient…"]').selectOption({ label: 'Chia Seeds' });
+await page.locator('input[aria-label="Recipe quantity"]').last().fill('25');
+await page.getByRole('button', { name: '+ Bowl' }).click();
+await page.getByRole('button', { name: '%' }).click();
+await page.getByLabel('Wastage value').fill('10');
+await page.getByLabel('Number of servings').fill('2');
+await shot('recipe-editor');
+await page.getByRole('button', { name: 'Save recipe' }).first().click();
+await page.getByRole('heading', { name: 'Mini Oats Cup' }).waitFor();
+// oats: WAC (185+200)/2000 = 0.1925/g ×100 = 19.25 ; chia 0.72×25 = 18 → 37.25 / 2 = 18.625 ; +10% = 20.4875 ; bowl 6 → 26.4875
+const c = await page.locator('.metric.accent .value').innerText();
+ok(c.includes('26.49'), `new recipe cost/serving = ${c} (expected ₹26.49)`);
+ok(await page.getByText('Suggested selling prices').isVisible(), 'margin table visible');
+
+// set selling price using a "Use" button and check actual margin
+await page.getByRole('row', { name: /^60%/ }).getByRole('button', { name: 'Use' }).click();
+await page.waitForTimeout(300);
+const price = await page.locator('.metric').nth(1).locator('.value').innerText();
+ok(price.includes('69'), `selling price set from 60% row: ${price}`);
+
+// --- Persistence after reload / restart
+await page.reload();
+await page.getByRole('heading', { name: 'Mini Oats Cup' }).waitFor();
+ok((await page.locator('.metric').nth(1).locator('.value').innerText()).includes('69'), 'data persists after reload');
+const page2 = await ctx.newPage();
+await page2.goto(URL + '#/recipes');
+ok(await page2.getByText('Mini Oats Cup').isVisible(), 'data persists in a new tab');
+
+// --- Mobile layout
+const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+// share storage by copying? IndexedDB is per-context; just check empty-state renders without horizontal scroll
+const mp = await mobile.newPage();
+await mp.goto(URL + '#/ingredients');
+const overflow = await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+ok(!overflow, 'no horizontal page scroll on phone width');
+
+ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+await browser.close();
+console.log('\nAll e2e checks passed.');
