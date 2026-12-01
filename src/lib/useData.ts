@@ -11,7 +11,7 @@ export function useData() {
   const purchases = useLiveQuery(() => db.purchases.toArray(), []);
   const recipes = useLiveQuery(() => db.recipes.orderBy('productName').toArray(), []);
   const settingsRow = useLiveQuery(() => db.settings.get('app'), []);
-  const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...(settingsRow ?? {}) }), [settingsRow]);
+  const settings = settingsRow ?? DEFAULT_SETTINGS;
   const loading = !ingredients || !purchases || !recipes;
 
   const ctx = useMemo(

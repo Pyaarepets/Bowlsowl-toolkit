@@ -83,7 +83,7 @@ export default function RecipeDetail({ id, data }: { id: string; data: AppData }
       <div className="page-head">
         <div>
           <a href="#/recipes" className="small no-print"><Icon name="back" size={14} /> Recipes</a>
-          <h1>{r.productName} {r.onMenu && <span className="badge green" style={{ verticalAlign: 'middle' }}>On customer menu</span>}</h1>
+          <h1>{r.productName}</h1>
           <div className="sub">{[r.category, r.variant, r.servingSize && `Bowl: ${r.servingSize}`, 'Costed per bowl'].filter(Boolean).join(' · ')}</div>
         </div>
         <div className="actions no-print">

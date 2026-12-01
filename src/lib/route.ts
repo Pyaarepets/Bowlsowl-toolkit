@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 export function parseHash(): string[] {
   const h = window.location.hash.replace(/^#\/?/, '');
-  return h ? h.split('/').map(decodeURIComponent) : ['home'];
+  return h ? h.split('/').map(decodeURIComponent) : ['dashboard'];
 }
 
 export function useRoute(): string[] {
