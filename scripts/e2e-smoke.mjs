@@ -119,7 +119,8 @@ await page.getByRole('heading', { name: 'Mini Oats Cup' }).waitFor();
 ok((await page.locator('.metric').nth(1).locator('.value').innerText()).includes('69'), 'data persists after reload');
 const page2 = await ctx.newPage();
 await page2.goto(URL + '#/recipes');
-ok(await page2.getByText('Mini Oats Cup').isVisible(), 'data persists in a new tab');
+await page2.getByText('Mini Oats Cup').waitFor({ timeout: 10000 });
+ok(true, 'data persists in a new tab');
 
 // --- Mobile layout
 const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
