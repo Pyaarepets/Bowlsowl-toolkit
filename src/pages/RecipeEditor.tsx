@@ -219,6 +219,26 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
           <CostLines title="Direct consumables" help="Per bowl – gloves, cling film, napkins…" lines={d.consumables} results={c.consumables} onChange={(consumables) => set({ consumables })} data={data} />
 
           <div className="card">
+            <div className="card-head">
+              <h2>Customer menu</h2>
+              <span className="small muted">What customers see when ordering</span>
+            </div>
+            <label className="row" style={{ gap: 8, marginBottom: 10 }}>
+              <input type="checkbox" style={{ width: 'auto' }} checked={!!d.onMenu} onChange={(e) => set({ onMenu: e.target.checked })} aria-label="Show on customer menu" />
+              <b>Show on customer menu</b>
+            </label>
+            {d.onMenu && (
+              <>
+                {!(parseDec(d.sellingPrice)?.gt(0)) && <div className="alert warn">Set a <b>selling price</b> above – items without a price are not shown to customers.</div>}
+                <Field label="Short description for customers (optional)" full>
+                  <input value={d.menuDescription ?? ''} onChange={(e) => set({ menuDescription: e.target.value })} placeholder="Creamy oats soaked overnight with peanut butter & banana" maxLength={300} />
+                </Field>
+                <p className="small muted" style={{ marginBottom: 0 }}>Customers see the name, price, ingredient names and nutrition – never your costs or margins.</p>
+              </>
+            )}
+          </div>
+
+          <div className="card">
             <h2 style={{ marginBottom: 12 }}>Wastage & pricing defaults</h2>
             <div className="form-grid">
               <Field group label="Wastage allowance" help={d.wastageType === 'percent' ? 'Percentage of ingredient cost per bowl' : 'Fixed ₹ amount per bowl'}>

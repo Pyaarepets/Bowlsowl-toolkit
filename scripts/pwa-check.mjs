@@ -9,7 +9,7 @@ const ok = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log('✓
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const page = await ctx.newPage();
-await page.goto(URL);
+await page.goto(URL + '#/dashboard');
 await page.getByText('Welcome to Bowl Sowl Costing').waitFor();
 
 const manifest = await (await page.request.get(URL + 'manifest.webmanifest')).json();

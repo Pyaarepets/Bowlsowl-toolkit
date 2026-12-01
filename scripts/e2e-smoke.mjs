@@ -17,7 +17,7 @@ page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'DELETE' : undefined))
 const ok = (cond, msg) => { if (!cond) throw new Error('FAILED: ' + msg); console.log('✓ ' + msg); };
 const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 
-await page.goto(URL);
+await page.goto(URL + '#/dashboard');
 await page.getByText('Welcome to Bowl Sowl Costing').waitFor();
 ok(true, 'app loads with empty state');
 

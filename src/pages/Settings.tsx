@@ -7,9 +7,11 @@ import { download, today } from '../lib/csv';
 import { clearAll, exportBackup, importBackup, saveSettings } from '../db/repo';
 import { loadSampleData } from '../db/sample';
 import { InstallCard } from '../components/PwaPrompts';
+import { OnlineOrderingCard } from '../components/OnlineOrdering';
+import type { ServerState } from '../lib/ownerSync';
 import type { CostingMethod, RoundingMode } from '../types';
 
-export default function SettingsPage({ data }: { data: AppData }) {
+export default function SettingsPage({ data, server }: { data: AppData; server: ServerState }) {
   const s = data.settings;
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
@@ -45,6 +47,7 @@ export default function SettingsPage({ data }: { data: AppData }) {
       </div>
       {msg && <div className={'alert ' + msg.kind}>{msg.text}</div>}
       <div className="grid grid-2">
+        <OnlineOrderingCard data={data} server={server} />
         <InstallCard />
         <div className="card">
           <h2 style={{ marginBottom: 12 }}>Costing method</h2>
