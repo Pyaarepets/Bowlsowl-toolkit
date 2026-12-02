@@ -8,6 +8,8 @@ import { clearAll, exportBackup, importBackup, saveSettings } from '../db/repo';
 import { loadSampleData } from '../db/sample';
 import { RemoveSampleData } from '../components/SampleData';
 import { FinanceBackup } from '../components/FinanceBackup';
+import { CloudBackupCard } from '../components/CloudBackup';
+import { backupNow } from '../lib/cloudBackup';
 import { InstallCard } from '../components/PwaPrompts';
 import { OnlineOrderingCard } from '../components/OnlineOrdering';
 import type { ServerState } from '../lib/ownerSync';
@@ -35,6 +37,7 @@ export default function SettingsPage({ data, server }: { data: AppData; server: 
     try {
       const json = JSON.parse(await f.text());
       if (!confirm('Restoring will REPLACE all current data with the backup. Continue?')) return;
+      await backupNow(true).catch(() => undefined); // keep a cloud copy of what is being replaced
       await importBackup(json);
       setMsg({ kind: 'info', text: `Restored backup: ${json.ingredients.length} ingredients, ${json.recipes.length} recipes.` });
     } catch (e) {
@@ -45,7 +48,7 @@ export default function SettingsPage({ data, server }: { data: AppData; server: 
   return (
     <>
       <div className="page-head">
-        <div><h1>Settings & Backup</h1><div className="sub">All data is stored on this device (IndexedDB) – no account or cloud needed.</div></div>
+        <div><h1>Settings & Backup</h1><div className="sub">Costing data is stored on this phone and copied automatically to your PIN-protected cloud backup.</div></div>
       </div>
       {msg && <div className={'alert ' + msg.kind}>{msg.text}</div>}
       <div className="grid grid-2">
@@ -85,6 +88,7 @@ export default function SettingsPage({ data, server }: { data: AppData; server: 
             <button className="btn" onClick={() => file.current?.click()}>Restore from backup…</button>
             <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) restore(f); e.target.value = ''; }} />
           </div>
+          <CloudBackupCard data={data} />
           <FinanceBackup />
           <p className="small muted">
             Storage: {persisted === null ? 'unknown' : persisted ? 'persistent ✓' : 'best-effort (browser may clear under low disk space)'}{usage && ` · ${usage}`}

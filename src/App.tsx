@@ -16,6 +16,8 @@ import Finance from './pages/finance/Finance';
 import { UpdateBanner } from './components/PwaPrompts';
 import { OwnerLock } from './components/OnlineOrdering';
 import { useAutoPublishMenu, useOwnerAccess } from './lib/ownerSync';
+import { useAutoCloudBackup } from './lib/cloudBackup';
+import { CloudRestoreBanner } from './components/CloudBackup';
 
 const NAV = [
   ['counter', 'Counter', 'orders'],
@@ -34,6 +36,7 @@ export default function App() {
   const data = useData();
   const access = useOwnerAccess();
   useAutoPublishMenu(data, access.loggedIn);
+  useAutoCloudBackup(data, access.loggedIn);
 
   if (access.locked && access.server === 'checking') return <div className="empty">Loading…</div>;
   if (access.locked) return <OwnerLock />;
@@ -75,7 +78,10 @@ export default function App() {
           </nav>
         </div>
       </header>
-      <main>{page}</main>
+      <main>
+        {['dashboard', 'ingredients', 'recipes', 'reports', 'settings'].includes(section) && <CloudRestoreBanner data={data} />}
+        {page}
+      </main>
       <UpdateBanner />
     </>
   );

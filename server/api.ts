@@ -4,6 +4,7 @@ import type { KV } from './store';
 import { addSubscription, countSubscriptions, getVapid, hasSubscription, notifyOwner, removeSubscription, validSubscription, type PushEnv } from './push';
 import { money as fmtMoney } from './format';
 import { handleFinance, statsOnOrder } from './finance';
+import { handleBackup } from './backup';
 import {
   MAX_LINES, MAX_QTY, buildUpiUri, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
   type CreateOrderRequest, type Customer, type Menu, type MenuItem, type Order,
@@ -180,6 +181,8 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
     /* ---- finance (both owner phones) ---- */
     const fin = await handleFinance(path, method, url, body, kv, now, json, fail);
     if (fin) return fin;
+    const bk = await handleBackup(path, method, body, kv, now, json, fail);
+    if (bk) return bk;
 
     /* ---- menu (published from the owner phone, used by the counter phone) ---- */
     if (path === '/admin/menu' && method === 'GET') return json(200, (await kv.get<Menu>('menu')) ?? { updatedAt: 0, business: { name: 'Bowl Sowl', upiId: '' }, items: [] });
