@@ -63,7 +63,7 @@ const logoUrl = loadLogo(logoPath);
 const W = 5400, H = 3000;
 const GREEN = '#233923'; // sampled from the logo
 const BROWN = '#50280F'; // sampled from the logo
-const TAGLINE = 'Bowl Khao, Mood Banao!';
+const TAGLINE = 'Healthy Khao, Mood Banao!';
 const LOGO_W = 0.52;     // logo width as a share of banner width
 
 async function measureLogo(page) {
@@ -72,7 +72,10 @@ async function measureLogo(page) {
   }), logoUrl);
 }
 
-function svg(ratio) {
+const TAG_FONT = 'font-family="Caladea" font-style="italic" font-weight="700" font-size="185" letter-spacing="4"';
+const FACE_D = 165, FACE_GAP = 55;   // happy face after the tagline
+
+function svg(ratio, tagW = 0) {
   // Logo: ~52% of banner width, capped by height so it never crowds the text.
   let lw = W * LOGO_W, lh = lw / ratio;
   const maxH = H * 0.42;
@@ -81,6 +84,10 @@ function svg(ratio) {
   const ly = H * 0.36 - lh / 2;          // optical centre above middle
 
   const tagY = ly + lh + 270;              // baselines from here down
+  const groupW = tagW + FACE_GAP + FACE_D;
+  const tagX = (W - groupW) / 2;
+  const faceCx = tagX + tagW + FACE_GAP + FACE_D / 2;
+  const faceCy = tagY - 62;
   const ruleY = tagY + 150;
   const nameY = ruleY + 250;
   const phoneY = nameY + 220;
@@ -96,7 +103,14 @@ function svg(ratio) {
   <image href="${logoUrl}" x="${lx}" y="${ly}" width="${lw}" height="${lh}" preserveAspectRatio="xMidYMid meet"/>
 
   <!-- tagline (separate from the logo; the logo itself is not edited) -->
-  <text x="${W / 2}" y="${tagY}" text-anchor="middle" font-family="Caladea" font-style="italic" font-weight="700" font-size="185" letter-spacing="4" fill="${GREEN}">${TAGLINE}</text>
+  <text id="tag" x="${tagX}" y="${tagY}" ${TAG_FONT} fill="${GREEN}">${TAGLINE}</text>
+  <!-- happy mood face, drawn in the logo's brown line style -->
+  <g transform="translate(${faceCx} ${faceCy})" fill="none" stroke="${BROWN}" stroke-width="13" stroke-linecap="round">
+    <circle r="${FACE_D / 2 - 7}"/>
+    <circle cx="-27" cy="-18" r="11" fill="${BROWN}" stroke="none"/>
+    <circle cx="27" cy="-18" r="11" fill="${BROWN}" stroke="none"/>
+    <path d="M -38 14 Q 0 52 38 14"/>
+  </g>
 
   <!-- divider -->
   <line x1="${W / 2 - 260}" y1="${ruleY}" x2="${W / 2 - 50}" y2="${ruleY}" stroke="${BROWN}" stroke-width="5"/>
@@ -113,7 +127,11 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const { w, h } = await measureLogo(page);
-  const doc = svg(w / h);
+  // measure the tagline so text + face are centred as one group
+  await page.setContent(`<!doctype html><body>${svg(w / h)}</body>`, { waitUntil: 'load' });
+  await page.evaluate(() => document.fonts.ready);
+  const tagW = await page.evaluate(() => document.getElementById('tag').getComputedTextLength());
+  const doc = svg(w / h, tagW);
   // Freeze text as vector outlines is not needed: PDF embeds Inter.
   fs.writeFileSync(path.join(outDir, 'bowl-sowl-banner.svg'), doc);
 
