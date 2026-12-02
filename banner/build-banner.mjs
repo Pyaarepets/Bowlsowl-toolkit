@@ -63,6 +63,8 @@ const logoUrl = loadLogo(logoPath);
 const W = 5400, H = 3000;
 const GREEN = '#233923'; // sampled from the logo
 const BROWN = '#50280F'; // sampled from the logo
+const TAGLINE = 'Bowl Khao, Mood Banao!';
+const LOGO_W = 0.52;     // logo width as a share of banner width
 
 async function measureLogo(page) {
   return page.evaluate((src) => new Promise((res, rej) => {
@@ -71,16 +73,17 @@ async function measureLogo(page) {
 }
 
 function svg(ratio) {
-  // Logo: ~56% of banner width, capped by height so it never crowds the text.
-  let lw = W * 0.56, lh = lw / ratio;
-  const maxH = H * 0.50;
+  // Logo: ~52% of banner width, capped by height so it never crowds the text.
+  let lw = W * LOGO_W, lh = lw / ratio;
+  const maxH = H * 0.42;
   if (lh > maxH) { lh = maxH; lw = lh * ratio; }
   const lx = (W - lw) / 2;
-  const ly = H * 0.40 - lh / 2;          // optical centre slightly above middle
+  const ly = H * 0.36 - lh / 2;          // optical centre above middle
 
-  const ruleY = ly + lh + 170;
-  const nameY = ruleY + 260;               // baseline
-  const phoneY = nameY + 230;
+  const tagY = ly + lh + 270;              // baselines from here down
+  const ruleY = tagY + 150;
+  const nameY = ruleY + 250;
+  const phoneY = nameY + 220;
 
   const inset = 110;                       // hairline frame inset (1.1 in)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="54in" height="30in" viewBox="0 0 ${W} ${H}">
@@ -91,6 +94,9 @@ function svg(ratio) {
 
   <!-- ORIGINAL LOGO — embedded unchanged -->
   <image href="${logoUrl}" x="${lx}" y="${ly}" width="${lw}" height="${lh}" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- tagline (separate from the logo; the logo itself is not edited) -->
+  <text x="${W / 2}" y="${tagY}" text-anchor="middle" font-family="Caladea" font-style="italic" font-weight="700" font-size="185" letter-spacing="4" fill="${GREEN}">${TAGLINE}</text>
 
   <!-- divider -->
   <line x1="${W / 2 - 260}" y1="${ruleY}" x2="${W / 2 - 50}" y2="${ruleY}" stroke="${BROWN}" stroke-width="5"/>
@@ -126,7 +132,7 @@ try {
   await raster('bowl-sowl-banner.png', 8100);           // 150 dpi
   await raster('bowl-sowl-banner-preview.png', 1800);
   console.log(`logo: ${path.relative(process.cwd(), logoPath)} (${w}×${h}px)`);
-  const effDpi = Math.round(w / (Math.min(W * 0.56, H * 0.5 * w / h) / 100));
+  const effDpi = Math.round(w / (Math.min(W * LOGO_W, H * 0.42 * w / h) / 100));
   console.log(`logo effective print resolution: ~${effDpi} dpi${effDpi < 100 ? '  ⚠ low — supply a higher-resolution original for print' : ''}`);
 } finally {
   await browser.close();
