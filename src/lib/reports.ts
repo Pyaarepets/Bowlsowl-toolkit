@@ -1,6 +1,6 @@
 import type { AppData } from './useData';
 import { batchUnitCost, profit, sortBatches, type RecipeCosting } from './costing';
-import { BASE_UNIT, STANDARD_UNIT, UNITS } from './units';
+import { BASE_UNIT, STANDARD_UNIT, UNITS, unitLabel } from './units';
 import { dec, parseDec } from './decimal';
 import { download, toCsv, today, type Cell } from './csv';
 import type { Ingredient, Recipe } from '../types';
@@ -32,7 +32,7 @@ export function inventoryCsv(data: InventorySource): string {
       i.name, i.category, i.supplier, BASE_UNIT[i.dimension], i.density, uc.cost ? r4(uc.cost) : 'MISSING', UNITS[std].label,
       uc.cost ? r2(uc.cost.mul(UNITS[std].factor)) : 'MISSING',
       uc.method === 'wac' ? `Weighted average (${uc.batchesUsed})` : 'Latest',
-      b?.purchaseDate, b?.price, b?.quantity, b ? UNITS[b.unit].label : '', b?.usableQuantity, b ? UNITS[b.usableUnit].label : '',
+      b?.purchaseDate, b?.price, b?.quantity, b ? unitLabel(b.unit, i) : '', b?.usableQuantity, b ? unitLabel(b.usableUnit, i) : '',
       data.purchases.filter((p) => p.ingredientId === i.id).length, i.notes,
       ...nutritionCells(i),
     ]);
@@ -57,7 +57,7 @@ export function purchasesCsv(data: Pick<AppData, 'ingredients' | 'purchases'>): 
       let c = '';
       try { c = batchUnitCost(b, i).toFixed(4); } catch { c = 'INVALID'; }
       rows.push([
-        i.name, i.category, b.purchaseDate, b.supplier, b.price, b.quantity, UNITS[b.unit].label, b.usableQuantity, UNITS[b.usableUnit].label,
+        i.name, i.category, b.purchaseDate, b.supplier, b.price, b.quantity, unitLabel(b.unit, i), b.usableQuantity, unitLabel(b.usableUnit, i),
         c, BASE_UNIT[i.dimension], i.density, b.expiryDate, b.notes, ...nutritionCells(i),
       ]);
     }

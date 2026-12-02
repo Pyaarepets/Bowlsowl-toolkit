@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { toPerBowl } from '../lib/costing';
-import type { CostSnapshot, Ingredient, PurchaseBatch, Recipe, Settings } from '../types';
+import type { CostSnapshot, Ingredient, PurchaseBatch, Recipe, Settings, StockMove } from '../types';
 
 export class BowlSoulDB extends Dexie {
   ingredients!: Table<Ingredient, string>;
@@ -8,6 +8,7 @@ export class BowlSoulDB extends Dexie {
   recipes!: Table<Recipe, string>;
   snapshots!: Table<CostSnapshot, string>;
   settings!: Table<Settings, string>;
+  stock!: Table<StockMove, string>;
 
   constructor(name = 'bowlsoul-costing') {
     super(name);
@@ -24,6 +25,8 @@ export class BowlSoulDB extends Dexie {
         Object.assign(r, toPerBowl(r));
       }),
     );
+    // v3: inventory movements (additive – no existing data is changed).
+    this.version(3).stores({ stock: 'id, ingredientId, date, kind, ref, createdAt' });
   }
 }
 

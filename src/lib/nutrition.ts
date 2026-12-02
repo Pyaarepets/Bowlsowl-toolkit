@@ -1,5 +1,5 @@
 import { Decimal, ZERO, parseDec } from './decimal';
-import { BASE_UNIT, toBase } from './units';
+import { BASE_UNIT, toBaseIng } from './units';
 import type { CostContext } from './costing';
 import type { Ingredient, Nutrition, NutrientKey, Recipe } from '../types';
 
@@ -85,7 +85,7 @@ export function recipeNutrition(r: Pick<Recipe, 'lines' | 'servings'>, ctx: Pick
     if (!q || q.isNeg()) return fail('Invalid quantity');
     let base: Decimal;
     try {
-      base = toBase(q, l.unit, ing.dimension, ing.density);
+      base = toBaseIng(q, l.unit, ing);
     } catch (e) {
       return fail((e as Error).message);
     }

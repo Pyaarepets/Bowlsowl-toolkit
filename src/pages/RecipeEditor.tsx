@@ -7,7 +7,7 @@ import { NutritionCard } from '../components/NutritionCard';
 import { recipeNutrition } from '../lib/nutrition';
 import { costRecipe, profit, ROUNDING_LABEL, toPerBowl, type LineResult } from '../lib/costing';
 import { money, parseDec, pct, unitMoney } from '../lib/decimal';
-import { BASE_UNIT, UNITS, unitsFor } from '../lib/units';
+import { BASE_UNIT, unitLabel, unitsForIng } from '../lib/units';
 import { go } from '../lib/route';
 import { uid } from '../db/db';
 import { ValidationError, saveRecipe } from '../db/repo';
@@ -83,7 +83,7 @@ function CostLines({ title, help, lines, results, onChange, data, presets }: {
                 <div className="input-group">
                   <NumInput value={l.quantity} onChange={(v) => upd(i, { quantity: v })} aria-label="Quantity" />
                   <select value={l.unit} onChange={(e) => upd(i, { unit: e.target.value as Unit })} aria-label="Unit">
-                    {unitsFor(ing.dimension, ing.density).map((u) => <option key={u} value={u}>{UNITS[u].label}</option>)}
+                    {unitsForIng(ing).map((u) => <option key={u} value={u}>{unitLabel(u, ing)}</option>)}
                   </select>
                 </div>
               ) : (
@@ -189,14 +189,14 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
               {d.lines.map((l, i) => {
                 const ing = data.ctx.ingredients.get(l.ingredientId);
                 const r = c.lines[i];
-                const units = ing ? unitsFor(ing.dimension, ing.density) : (['g'] as Unit[]);
+                const units: Unit[] = ing ? unitsForIng(ing) : ['g'];
                 return (
                   <div className="line" key={l.id}>
                     <IngredientSelect value={l.ingredientId} ingredients={foodIngredients} placeholder="Choose ingredient…" onChange={(v) => { const ni = data.ctx.ingredients.get(v); updLine(i, { ingredientId: v, unit: ni ? BASE_UNIT[ni.dimension] : l.unit }); }} />
                     <div className="input-group">
                       <NumInput value={l.quantity} onChange={(v) => updLine(i, { quantity: v })} placeholder="per bowl" aria-label="Recipe quantity" />
                       <select value={units.includes(l.unit) ? l.unit : units[0]} onChange={(e) => updLine(i, { unit: e.target.value as Unit })} aria-label="Unit">
-                        {units.map((u) => <option key={u} value={u}>{UNITS[u].label}</option>)}
+                        {units.map((u) => <option key={u} value={u}>{unitLabel(u, ing)}</option>)}
                       </select>
                     </div>
                     <LineCost r={r} />

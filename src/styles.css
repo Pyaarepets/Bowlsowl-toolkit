@@ -403,3 +403,21 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .chip-set { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip-opt { border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 0.88rem; color: var(--ink); cursor: pointer; }
 .chip-opt.on { background: var(--green-900); border-color: var(--green-900); color: var(--cream); }
+
+/* ---- units, pack sizes & inventory ---- */
+.input-suffix { display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--line); border-left: 0; border-radius: 0 10px 10px 0; background: var(--cream-2); color: var(--muted); white-space: nowrap; }
+.label-text { display: block; margin-bottom: 6px; font-size: 0.85rem; }
+.pack-row { display: grid; grid-template-columns: auto minmax(0, 1.3fr) auto minmax(0, 1fr) minmax(64px, auto) auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+.pack-row input, .pack-row select { min-width: 0; }
+.calc-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; background: var(--cream); border-radius: 10px; padding: 10px; }
+.calc-strip > div { text-align: center; }
+.calc-strip span { display: block; font-size: 0.75rem; color: var(--muted); }
+.calc-strip b { font-variant-numeric: tabular-nums; }
+.stock-bar { height: 6px; border-radius: 3px; background: var(--cream-2); overflow: hidden; margin-top: 4px; }
+.stock-bar > i { display: block; height: 100%; background: var(--green-600); }
+.stock-bar.low > i { background: var(--amber); }
+.stock-bar.out > i { background: var(--red); }
+.move-row.voided { opacity: 0.55; text-decoration: line-through; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.seg a { padding: 6px 14px; font-size: 0.9rem; color: var(--ink); text-decoration: none; }
+.seg a.active { background: var(--ink); color: var(--cream); }

@@ -10,6 +10,8 @@ import { go } from '../lib/route';
 import { recipeProfit } from './Recipes';
 import { loadSampleData } from '../db/sample';
 import { RemoveSampleData } from '../components/SampleData';
+import { useStock } from '../lib/useStock';
+import { stockLabel } from '../lib/units';
 
 export default function Dashboard({ data }: { data: AppData }) {
   const [q, setQ] = useState('');
@@ -20,6 +22,8 @@ export default function Dashboard({ data }: { data: AppData }) {
   const byCost = [...complete].sort((a, b) => b.c.totalCost.cmp(a.c.totalCost));
   const byMargin = all.filter((x) => x.p?.grossMargin).sort((a, b) => b.p!.grossMargin!.cmp(a.p!.grossMargin!));
   const missing = data.ingredients.filter((i) => !data.ctx.unitCosts.get(i.id)?.cost);
+  const stock = useStock(data);
+  const lowStock = stock.rows.filter((r) => r.status !== 'ok');
 
   const topIngredient = useMemo(() => {
     let best: { name: string; id: string; std: Decimal; unit: string } | null = null;
@@ -79,6 +83,7 @@ export default function Dashboard({ data }: { data: AppData }) {
         </div>
       </div>
       <RemoveSampleData data={data} banner />
+      {lowStock.length > 0 && <div className="alert warn">Low / out of stock: {lowStock.slice(0, 6).map((r) => `${r.ing.name} (${stockLabel(r.onHand, r.ing.dimension)})`).join(', ')}{lowStock.length > 6 ? ` +${lowStock.length - 6} more` : ''} · <a href="#/inventory">Stock</a></div>}
       {missing.length > 0 && <div className="alert warn">⚠ Missing purchase cost: {missing.map((m) => m.name).join(', ')}</div>}
 
       <div className="metrics">

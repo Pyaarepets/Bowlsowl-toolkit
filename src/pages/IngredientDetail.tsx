@@ -5,13 +5,14 @@ import { Change, Metric, Sparkline } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { batchUnitCost, changePct, sortBatches } from '../lib/costing';
 import { Decimal, dec, money, qty, unitMoney } from '../lib/decimal';
-import { BASE_UNIT, DIMENSION_LABEL, STANDARD_UNIT, UNITS } from '../lib/units';
+import { BASE_UNIT, DIMENSION_LABEL, STANDARD_UNIT, UNITS, unitLabel } from '../lib/units';
 import { fmtDate, today } from '../lib/csv';
 import { go } from '../lib/route';
 import { ValidationError, deleteIngredient, deletePurchase } from '../db/repo';
 import type { PurchaseBatch } from '../types';
 import { removeLinkedPurchase } from '../lib/purchasePay';
 import { NUTRIENTS, hasNutrition, nutritionBasisLabel } from '../lib/nutrition';
+import { StockCard } from '../components/StockCard';
 
 export default function IngredientDetail({ id, data }: { id: string; data: AppData }) {
   const ing = data.ctx.ingredients.get(id);
@@ -64,6 +65,7 @@ export default function IngredientDetail({ id, data }: { id: string; data: AppDa
             {ing.category} · {DIMENSION_LABEL[ing.dimension]}
             {ing.supplier && ` · ${ing.supplier}`}
             {ing.density && ` · density ${ing.density} g/ml`}
+            {ing.packs?.map((p) => ` · 1 ${unitLabel(p.unit, ing)} = ${qty(p.contains)} ${unitLabel(p.containsUnit)}`)}
           </div>
         </div>
         <div className="actions">
@@ -86,6 +88,7 @@ export default function IngredientDetail({ id, data }: { id: string; data: AppDa
       </div>
 
       <div className="grid">
+        <StockCard data={data} ing={ing} />
         <div className="card">
           <div className="card-head">
             <h2>Purchase history</h2>
@@ -122,8 +125,8 @@ export default function IngredientDetail({ id, data }: { id: string; data: AppDa
                         <td className="nowrap">{fmtDate(b.purchaseDate)}{idx === withCost.length - 1 && <div className="small muted">latest</div>}</td>
                         <td>{b.supplier || <span className="muted">—</span>}{b.notes && <div className="small muted">{b.notes}</div>}</td>
                         <td className="num">{money(dec(b.price))}</td>
-                        <td className="num">{qty(b.quantity)} {UNITS[b.unit].label}</td>
-                        <td className="num">{qty(b.usableQuantity)} {UNITS[b.usableUnit].label}</td>
+                        <td className="num">{qty(b.quantity)} {unitLabel(b.unit, ing)}{b.contains && b.containsUnit ? <div className="small muted">1 {unitLabel(b.unit, ing)} = {qty(b.contains)} {unitLabel(b.containsUnit)}</div> : null}</td>
+                        <td className="num">{qty(b.usableQuantity)} {unitLabel(b.usableUnit, ing)}</td>
                         <td className="num"><b>{unitMoney(cost)}</b></td>
                         <td className="num">{cost ? unitMoney(cost.mul(stdFactor)) : '—'}</td>
                         <td className="num"><Change pct={changePct(prev, cost)} /></td>

@@ -1,5 +1,5 @@
 import { Decimal, parseDec } from './decimal';
-import { UNITS } from './units';
+import { unitDef, unitLabel } from './units';
 import { fillUsable, validateBatch } from './costing';
 import { NUTRIENTS, cleanNutrition, validateNutrition } from './nutrition';
 import type { Dimension, Ingredient, Nutrition, PurchaseBatch, Unit } from '../types';
@@ -52,6 +52,8 @@ const UNIT_ALIASES: Record<string, Unit> = {
   ml: 'ml', millilitre: 'ml', milliliter: 'ml', mls: 'ml',
   piece: 'piece', pieces: 'piece', pc: 'piece', pcs: 'piece', nos: 'piece', no: 'piece', unit: 'piece', units: 'piece',
   packet: 'packet', packets: 'packet', pack: 'packet', packs: 'packet', pkt: 'packet', pkts: 'packet',
+  dozen: 'dozen', dozens: 'dozen', dz: 'dozen', doz: 'dozen', slice: 'slice', slices: 'slice',
+  box: 'box', boxes: 'box', bottle: 'bottle', bottles: 'bottle', btl: 'bottle',
 };
 
 export function parseUnit(s: string): Unit | null {
@@ -64,7 +66,7 @@ export function parseDimension(s: string): Dimension | null {
   if (['weight', 'mass'].includes(v)) return 'mass';
   if (v === 'volume') return 'volume';
   const u = parseUnit(v);
-  return u ? UNITS[u].dimension : null;
+  return u && unitDef(u) ? unitDef(u)!.dimension : null;
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -206,18 +208,18 @@ export function buildImportPlanFromRows(input: string[][], existing: Ingredient[
 
     const unit = get(r, 'unit') ? parseUnit(get(r, 'unit')) : null;
     const usableUnit = get(r, 'usableUnit') ? parseUnit(get(r, 'usableUnit')) : null;
-    if (get(r, 'unit') && !unit) return err(`Unknown unit "${get(r, 'unit')}" (use kg, g, litre, ml, piece or packet)`);
+    if (get(r, 'unit') && !unit) return err(`Unknown unit "${get(r, 'unit')}" (use kg, g, litre, ml, piece, dozen, packet, box or bottle)`);
     if (get(r, 'usableUnit') && !usableUnit) return err(`Unknown usable unit "${get(r, 'usableUnit')}"`);
 
     const ex = byName.get(key);
     let item = items.get(key);
     if (!item) {
       const dimText = get(r, 'dimension');
-      const dimension = parseDimension(dimText) ?? (usableUnit ? UNITS[usableUnit].dimension : unit ? UNITS[unit].dimension : null);
+      const dimension = parseDimension(dimText) ?? (usableUnit && unitDef(usableUnit) ? unitDef(usableUnit)!.dimension : unit && unitDef(unit) ? unitDef(unit)!.dimension : null);
       if (dimText && !parseDimension(dimText)) return err(`Unknown "measured in" value "${dimText}" (use g, ml, piece or packet)`);
       if (!ex && !dimension) return err('Cannot tell how this ingredient is measured – fill the "Measured in" column (g, ml, piece or packet)');
       if (ex && dimension && dimension !== ex.dimension)
-        return err(`"${ex.name}" is measured in ${ex.dimension === 'mass' ? 'g' : ex.dimension === 'volume' ? 'ml' : ex.dimension} in the app, but in ${dimText || UNITS[unit!].label} in the file`);
+        return err(`"${ex.name}" is measured in ${ex.dimension === 'mass' ? 'g' : ex.dimension === 'volume' ? 'ml' : ex.dimension} in the app, but in ${dimText || unitLabel(unit!)} in the file`);
 
       let nutrition: Nutrition | undefined;
       const values = Object.fromEntries(NUTRIENTS.map((n) => [n.key, nutCol[n.key] >= 0 ? num(r[nutCol[n.key]] ?? '') : '']));

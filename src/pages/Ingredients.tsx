@@ -5,11 +5,14 @@ import { Change } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { changePct } from '../lib/costing';
 import { dec, money, qty } from '../lib/decimal';
-import { UNITS } from '../lib/units';
+import { unitLabel } from '../lib/units';
 import { fmtDate } from '../lib/csv';
 import { go } from '../lib/route';
 import { exportInventoryCsv } from '../lib/reports';
 import { ImportCsvButton, TemplateButton } from '../components/ImportCsv';
+import { StatusBadge, StockTabs } from './Inventory';
+import { useStock } from '../lib/useStock';
+import { stockLabel } from '../lib/units';
 
 export default function Ingredients({ data }: { data: AppData }) {
   const [q, setQ] = useState('');
@@ -25,12 +28,15 @@ export default function Ingredients({ data }: { data: AppData }) {
     (i) => (!cat || i.category === cat) && (!q || `${i.name} ${i.category} ${i.supplier ?? ''}`.toLowerCase().includes(q.toLowerCase())),
   );
   const missing = data.ingredients.filter((i) => !data.ctx.unitCosts.get(i.id)?.cost);
+  const stock = useStock(data);
+  const stockOf = new Map(stock.rows.map((r) => [r.ing.id, r]));
 
   return (
     <>
+      <StockTabs active="ingredients" />
       <div className="page-head">
         <div>
-          <h1>Ingredients & Inventory</h1>
+          <h1>Ingredients</h1>
           <div className="sub">Purchase prices → automatic cost per g, ml or piece</div>
         </div>
         <div className="actions">
@@ -68,6 +74,7 @@ export default function Ingredients({ data }: { data: AppData }) {
                   <th>Ingredient</th>
                   <th>Category</th>
                   <th>Last purchase</th>
+                  {stock.started && <th className="num">In stock</th>}
                   <th className="num">Current cost</th>
                   <th className="num">Per std. unit</th>
                   <th className="num">Price change</th>
@@ -89,13 +96,14 @@ export default function Ingredients({ data }: { data: AppData }) {
                       <td className="nowrap">
                         {last ? (
                           <>
-                            {money(dec(last.price))} / {qty(last.quantity)} {UNITS[last.unit].label}
+                            {money(dec(last.price))} / {qty(last.quantity)} {unitLabel(last.unit, i)}
                             <div className="small muted">{fmtDate(last.purchaseDate)}</div>
                           </>
                         ) : (
                           <span className="badge amber">No purchase</span>
                         )}
                       </td>
+                      {stock.started && <td className="num nowrap">{stockOf.get(i.id) ? <>{stockLabel(stockOf.get(i.id)!.onHand, i.dimension)}{stockOf.get(i.id)!.status !== 'ok' && <div><StatusBadge row={stockOf.get(i.id)!} /></div>}</> : '—'}</td>}
                       <td className="num">{uc.cost ? <b>{l.base}</b> : <span className="badge red">Missing</span>}</td>
                       <td className="num">{l.std}</td>
                       <td className="num"><Change pct={changePct(uc.previousCost, uc.latestCost)} /></td>

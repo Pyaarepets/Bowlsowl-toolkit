@@ -13,6 +13,8 @@ import Counter from './pages/Counter';
 import Sales from './pages/Sales';
 import More from './pages/More';
 import Finance from './pages/finance/Finance';
+import Inventory from './pages/Inventory';
+import { useAutoSalesSync } from './lib/useStock';
 import { UpdateBanner } from './components/PwaPrompts';
 import { OwnerLock } from './components/OnlineOrdering';
 import { useAutoPublishMenu, useOwnerAccess } from './lib/ownerSync';
@@ -37,6 +39,7 @@ export default function App() {
   const access = useOwnerAccess();
   useAutoPublishMenu(data, access.loggedIn);
   useAutoCloudBackup(data, access.loggedIn);
+  useAutoSalesSync(data, access.loggedIn);
 
   if (access.locked && access.server === 'checking') return <div className="empty">Loading…</div>;
   if (access.locked) return <OwnerLock />;
@@ -55,6 +58,7 @@ export default function App() {
   else if (section === 'recipes' && id && action === 'edit') page = <RecipeEditor id={id} data={data} />;
   else if (section === 'recipes' && id) page = <RecipeDetail id={id} data={data} />;
   else if (section === 'recipes') page = <Recipes data={data} />;
+  else if (section === 'inventory') page = <Inventory data={data} />;
   else if (section === 'reports') page = <Reports data={data} />;
   else if (section === 'settings') page = <SettingsPage data={data} server={access.server} />;
   else if (section === 'more') page = <More />;
@@ -70,7 +74,7 @@ export default function App() {
           </a>
           <nav className="nav" aria-label="Main">
             {NAV.map(([key, label, icon]) => (
-              <a key={key} href={'#/' + key} className={section === key || (key === 'dashboard' && section === 'reports') || (key === 'more' && UNDER_MORE.includes(section)) ? 'active' : ''}>
+              <a key={key} href={'#/' + key} className={section === key || (key === 'dashboard' && section === 'reports') || (key === 'ingredients' && section === 'inventory') || (key === 'more' && UNDER_MORE.includes(section)) ? 'active' : ''}>
                 <Icon name={icon} size={20} />
                 <span>{label}</span>
               </a>
@@ -79,7 +83,7 @@ export default function App() {
         </div>
       </header>
       <main>
-        {['dashboard', 'ingredients', 'recipes', 'reports', 'settings'].includes(section) && <CloudRestoreBanner data={data} />}
+        {['dashboard', 'ingredients', 'inventory', 'recipes', 'reports', 'settings'].includes(section) && <CloudRestoreBanner data={data} />}
         {page}
       </main>
       <UpdateBanner />

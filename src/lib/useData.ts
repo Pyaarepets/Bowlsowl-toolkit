@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { db } from '../db/db';
 import { buildCostContext } from '../db/repo';
 import { costRecipe, type RecipeCosting } from './costing';
-import { DEFAULT_SETTINGS, type Recipe } from '../types';
+import { DEFAULT_SETTINGS, type Recipe, type StockMove } from '../types';
 
 /** Live view of the whole (small) database + derived costs. Re-computes automatically when data changes. */
 export function useData() {
@@ -11,6 +11,7 @@ export function useData() {
   const purchases = useLiveQuery(() => db.purchases.toArray(), []);
   const recipes = useLiveQuery(() => db.recipes.orderBy('productName').toArray(), []);
   const settingsRow = useLiveQuery(() => db.settings.get('app'), []);
+  const stock = useLiveQuery(() => db.stock.toArray(), []);
   const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...(settingsRow ?? {}) }), [settingsRow]);
   const loading = !ingredients || !purchases || !recipes;
 
@@ -30,6 +31,7 @@ export function useData() {
     ingredients: ingredients ?? [],
     purchases: purchases ?? [],
     recipes: recipes ?? ([] as Recipe[]),
+    stock: stock ?? ([] as StockMove[]),
     settings,
     ctx,
     costings,

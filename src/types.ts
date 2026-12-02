@@ -1,5 +1,16 @@
 /** All money and quantity values are stored as decimal strings to avoid float drift. */
-export type Unit = 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'packet';
+export type BuiltinUnit = 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'slice' | 'unit' | 'dozen' | 'packet' | 'box' | 'bottle';
+/** A built-in unit, or a custom unit defined on the ingredient ("c:scoop"). */
+export type Unit = BuiltinUnit | `c:${string}`;
+
+/** "1 packet contains 25 piece", "1 scoop = 30 g" – remembered per ingredient, used for purchases and recipes. */
+export interface PackSize {
+  unit: Unit;
+  /** Display name for a custom unit. */
+  label?: string;
+  contains: string;
+  containsUnit: BuiltinUnit;
+}
 export type Dimension = 'mass' | 'volume' | 'piece' | 'packet';
 
 export type NutrientKey = 'energy' | 'protein' | 'carbs' | 'sugar' | 'fat' | 'fiber';
@@ -19,6 +30,10 @@ export interface Ingredient {
   notes?: string;
   /** Optional nutrition per `per` base units, e.g. per 100 g. */
   nutrition?: Nutrition;
+  /** Pack sizes & custom units (purchase unit and recipe unit are independent). */
+  packs?: PackSize[];
+  /** Low-stock alert level, in base units (g / ml / piece / packet). */
+  minStock?: string;
   /** Created by "Load sample data" (removable with "Remove sample data"). */
   sample?: boolean;
   createdAt: number;
@@ -35,6 +50,9 @@ export interface PurchaseBatch {
   unit: Unit; // purchase unit
   usableQuantity: string; // usable quantity after trimming/peeling etc.
   usableUnit: Unit; // must belong to the ingredient's dimension
+  /** Pack size at the time of purchase, e.g. 1 packet = 25 piece (kept for history). */
+  contains?: string;
+  containsUnit?: BuiltinUnit;
   expiryDate?: string;
   notes?: string;
   /** Payment recorded in the Finance cashbook (optional). */
@@ -132,6 +150,34 @@ export interface Settings {
   upiId?: string;
   acceptingOrders?: boolean;
   menuMessage?: string;
+  /* ---- inventory ---- */
+  /** Stock tracking starts on this date (purchases from this date add stock). Unset = not started. */
+  inventoryStart?: string;
+  /** Deduct ingredients automatically for paid counter orders. Default on. */
+  deductSales?: boolean;
+  /** Last time counter sales were checked for stock deduction. */
+  salesSyncedAt?: number;
+}
+
+export type StockKind = 'opening' | 'sale' | 'production' | 'wastage' | 'adjustment';
+
+/** One inventory movement (append-only; mistakes are voided with a reason, never deleted). Purchases add stock from the purchases table. */
+export interface StockMove {
+  id: string;
+  ingredientId: string;
+  date: string; // YYYY-MM-DD
+  kind: StockKind;
+  /** Signed quantity in base units: + adds stock, − removes it. */
+  qty: string;
+  reason?: string;
+  /** Order id (sales) or production batch id – groups the lines of one event. */
+  ref?: string;
+  recipeId?: string;
+  /** Number of bowls for sale / production lines. */
+  servings?: number;
+  createdAt: number;
+  voidedAt?: number;
+  voidReason?: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

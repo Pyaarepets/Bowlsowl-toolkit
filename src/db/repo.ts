@@ -1,8 +1,10 @@
 import { db, uid } from './db';
-import { costRecipe, fillUsable, ingredientUnitCost, toPerBowl, validateBatch, type CostContext, type UnitCostResult } from '../lib/costing';
+import { costRecipe, directUnit, fillUsable, ingredientUnitCost, purchasePack, toPerBowl, validateBatch, type CostContext, type UnitCostResult } from '../lib/costing';
+import { isCompatible, isCustom, unitDef, unitLabel } from '../lib/units';
+import { parseDec } from '../lib/decimal';
 import { DEFAULT_SETTINGS } from '../types';
 import { cleanNutrition, validateNutrition } from '../lib/nutrition';
-import type { CostSnapshot, Ingredient, PurchaseBatch, Recipe, Settings } from '../types';
+import type { CostSnapshot, Ingredient, PurchaseBatch, Recipe, Settings, StockMove } from '../types';
 
 export class ValidationError extends Error {
   constructor(public errors: string[]) {
@@ -32,6 +34,22 @@ export function validateIngredient(i: Partial<Ingredient>): string[] {
     if (!(d > 0)) e.push('Density must be a positive number (grams per ml)');
   }
   if (i.dimension) e.push(...validateNutrition(i.nutrition, i.dimension));
+  if (i.minStock !== undefined && i.minStock !== '') {
+    const m = parseDec(i.minStock);
+    if (!m || m.isNeg()) e.push('Minimum stock must be zero or a positive number');
+  }
+  const seen = new Set<string>();
+  for (const p of i.packs ?? []) {
+    const name = unitLabel(p.unit, i);
+    if (isCustom(p.unit) && !p.unit.slice(2).trim()) e.push('Custom unit needs a name');
+    else if (!isCustom(p.unit) && !unitDef(p.unit)) e.push(`Unknown unit "${p.unit}"`);
+    if (seen.has(p.unit)) e.push(`"${name}" is defined twice`);
+    seen.add(p.unit);
+    const c = parseDec(p.contains);
+    if (!c || c.lte(0)) e.push(`Enter how much one ${name} contains`);
+    else if (i.dimension && !isCompatible(p.containsUnit, i.dimension, i.density)) e.push(`1 ${name} must be given in ${i.dimension === 'mass' ? 'g or kg' : i.dimension === 'volume' ? 'ml or litre' : i.dimension === 'piece' ? 'pieces' : 'packets'}`);
+    if (i.dimension && unitDef(p.unit) && isCompatible(p.unit, i.dimension, i.density)) e.push(`"${name}" already measures this ingredient – no pack size needed`);
+  }
   return e;
 }
 
@@ -67,6 +85,8 @@ export async function saveIngredient(
     const existing = data.id ? await db.ingredients.get(data.id) : undefined;
     await db.ingredients.put({
       ...data,
+      packs: rememberPack(data.packs, firstPurchase, data),
+      minStock: data.minStock || undefined,
       name,
       category: data.category.trim(),
       density: data.density || undefined,
@@ -75,7 +95,7 @@ export async function saveIngredient(
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     });
-    if (firstPurchase) await db.purchases.add({ ...fillUsable(firstPurchase, data), id: uid(), ingredientId: id, createdAt: now });
+    if (firstPurchase) await db.purchases.add({ ...withPack(fillUsable(firstPurchase, data), data), id: uid(), ingredientId: id, createdAt: now });
   });
   await snapshotRecipesUsing(id);
   return id;
@@ -96,13 +116,41 @@ export async function deleteIngredient(id: string) {
   const used = await recipesUsing(id);
   if (used.length)
     throw new ValidationError([`Used in recipe(s): ${used.map((r) => r.productName).join(', ')}. Remove it from those recipes first.`]);
-  await db.transaction('rw', db.ingredients, db.purchases, async () => {
+  await db.transaction('rw', db.ingredients, db.purchases, db.stock, async () => {
     await db.purchases.where('ingredientId').equals(id).delete();
+    await db.stock.where('ingredientId').equals(id).delete();
     await db.ingredients.delete(id);
   });
 }
 
 /* ---------------- Purchases ---------------- */
+
+type PackInput = Pick<PurchaseBatch, 'unit' | 'contains' | 'containsUnit'> & Partial<PurchaseBatch>;
+
+/** Keep the pack size used on a purchase on the record itself (history), e.g. 1 packet = 25 piece. */
+function withPack<T extends Partial<PurchaseBatch>>(b: T, ing: Pick<Ingredient, 'dimension' | 'density' | 'packs'>): T {
+  if (!b.unit || directUnit(b.unit, ing)) return { ...b, contains: undefined, containsUnit: undefined };
+  const p = purchasePack(b, ing);
+  return p ? { ...b, contains: p.contains.toString(), containsUnit: p.unit } : b;
+}
+
+/** Remember "1 packet contains 25 piece" on the ingredient so the next purchase / recipe fills it in. */
+function rememberPack(packs: Ingredient['packs'], b: Partial<PackInput> | undefined, ing: Pick<Ingredient, 'dimension' | 'density'>): Ingredient['packs'] {
+  const list = [...(packs ?? [])];
+  if (!b?.unit || !b.contains || !b.containsUnit || directUnit(b.unit, ing)) return list.length ? list : undefined;
+  const c = parseDec(b.contains);
+  if (!c || c.lte(0) || !isCompatible(b.containsUnit, ing.dimension, ing.density)) return list.length ? list : undefined;
+  const at = list.findIndex((p) => p.unit === b.unit);
+  const next = { ...(at >= 0 ? list[at] : {}), unit: b.unit, contains: c.toString(), containsUnit: b.containsUnit };
+  if (at >= 0) list[at] = next;
+  else list.push(next);
+  return list;
+}
+
+async function savePack(ing: Ingredient, b: Partial<PackInput>) {
+  const packs = rememberPack(ing.packs, b, ing);
+  if (JSON.stringify(packs ?? []) !== JSON.stringify(ing.packs ?? [])) await db.ingredients.update(ing.id, { packs, updatedAt: Date.now() });
+}
 
 export async function addPurchase(b: Omit<PurchaseBatch, 'id' | 'createdAt'>): Promise<string> {
   const ing = await db.ingredients.get(b.ingredientId);
@@ -110,7 +158,8 @@ export async function addPurchase(b: Omit<PurchaseBatch, 'id' | 'createdAt'>): P
   const errors = validateBatch(b, ing);
   if (errors.length) throw new ValidationError(errors);
   const id = uid();
-  await db.purchases.add({ ...fillUsable(b, ing), id, createdAt: Date.now() });
+  await db.purchases.add({ ...withPack(fillUsable(b, ing), ing), id, createdAt: Date.now() });
+  await savePack(ing, b);
   await snapshotRecipesUsing(b.ingredientId);
   return id;
 }
@@ -121,7 +170,8 @@ export async function updatePurchase(b: PurchaseBatch) {
   if (!ing) throw new ValidationError(['Ingredient not found']);
   const errors = validateBatch(b, ing);
   if (errors.length) throw new ValidationError(errors);
-  await db.purchases.put({ ...fillUsable(b, ing), updatedAt: Date.now() });
+  await db.purchases.put({ ...withPack(fillUsable(b, ing), ing), updatedAt: Date.now() });
+  await savePack(ing, b);
   await snapshotRecipesUsing(b.ingredientId);
 }
 
@@ -270,25 +320,29 @@ export interface Backup {
   recipes: Recipe[];
   snapshots: CostSnapshot[];
   settings: Settings[];
+  /** Inventory movements (added later – older backups have none). */
+  stock?: StockMove[];
 }
 
 export async function exportBackup(): Promise<Backup> {
-  const [ingredients, purchases, recipes, snapshots, settings] = await Promise.all([
+  const [ingredients, purchases, recipes, snapshots, settings, stock] = await Promise.all([
     db.ingredients.toArray(),
     db.purchases.toArray(),
     db.recipes.toArray(),
     db.snapshots.toArray(),
     db.settings.toArray(),
+    db.stock.toArray(),
   ]);
-  return { app: 'bowlsoul-costing', version: 1, exportedAt: new Date().toISOString(), ingredients, purchases, recipes, snapshots, settings };
+  return { app: 'bowlsoul-costing', version: 1, exportedAt: new Date().toISOString(), ingredients, purchases, recipes, snapshots, settings, stock };
 }
 
 export async function importBackup(data: unknown) {
   const b = data as Backup;
   if (!b || b.app !== 'bowlsoul-costing' || !Array.isArray(b.ingredients) || !Array.isArray(b.purchases) || !Array.isArray(b.recipes))
     throw new ValidationError(['This file is not a Bowl Sowl backup']);
-  await db.transaction('rw', [db.ingredients, db.purchases, db.recipes, db.snapshots, db.settings], async () => {
-    await Promise.all([db.ingredients.clear(), db.purchases.clear(), db.recipes.clear(), db.snapshots.clear(), db.settings.clear()]);
+  await db.transaction('rw', [db.ingredients, db.purchases, db.recipes, db.snapshots, db.settings, db.stock], async () => {
+    await Promise.all([db.ingredients.clear(), db.purchases.clear(), db.recipes.clear(), db.snapshots.clear(), db.settings.clear(), db.stock.clear()]);
+    await db.stock.bulkAdd(b.stock ?? []);
     await db.ingredients.bulkAdd(b.ingredients);
     await db.purchases.bulkAdd(b.purchases);
     await db.recipes.bulkAdd(b.recipes.map((r) => toPerBowl(r)));
@@ -298,8 +352,8 @@ export async function importBackup(data: unknown) {
 }
 
 export async function clearAll() {
-  await db.transaction('rw', [db.ingredients, db.purchases, db.recipes, db.snapshots, db.settings], async () => {
-    await Promise.all([db.ingredients.clear(), db.purchases.clear(), db.recipes.clear(), db.snapshots.clear(), db.settings.clear()]);
+  await db.transaction('rw', [db.ingredients, db.purchases, db.recipes, db.snapshots, db.settings, db.stock], async () => {
+    await Promise.all([db.ingredients.clear(), db.purchases.clear(), db.recipes.clear(), db.snapshots.clear(), db.settings.clear(), db.stock.clear()]);
   });
 }
 

@@ -69,7 +69,7 @@ function hash(s: string) {
 
 /** Backs up a few seconds after every change, and when the app is opened. */
 export function useAutoCloudBackup(data: AppData, enabled: boolean) {
-  const sig = `${data.ingredients.length}|${data.purchases.length}|${data.recipes.length}|${Math.max(0, ...data.ingredients.map((x) => x.updatedAt ?? 0), ...data.recipes.map((x) => x.updatedAt ?? 0), ...data.purchases.map((x) => x.createdAt ?? 0))}|${JSON.stringify(data.settings)}`;
+  const sig = `${data.ingredients.length}|${data.purchases.length}|${data.recipes.length}|${Math.max(0, ...data.ingredients.map((x) => x.updatedAt ?? 0), ...data.recipes.map((x) => x.updatedAt ?? 0), ...data.purchases.map((x) => x.updatedAt ?? x.createdAt ?? 0), ...data.stock.map((x) => x.voidedAt ?? x.createdAt))}|${data.stock.length}|${JSON.stringify(data.settings)}`;
   useEffect(() => {
     if (!enabled || data.loading) return;
     const t = setTimeout(() => backupNow().catch(() => { /* retried on next change / open */ }), 4000);

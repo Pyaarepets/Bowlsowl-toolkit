@@ -37,6 +37,7 @@ describe('unit conversions', () => {
   it('lists allowed units', () => {
     expect(unitsFor('mass')).toEqual(['kg', 'g']);
     expect(unitsFor('mass', '1.03')).toEqual(['kg', 'g', 'l', 'ml']);
-    expect(unitsFor('piece')).toEqual(['piece']);
+    expect(unitsFor('piece')).toEqual(['piece', 'slice', 'unit', 'dozen']);
+    expect(unitsFor('packet')).toEqual(['packet']);
   });
 });

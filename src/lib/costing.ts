@@ -1,6 +1,6 @@
 import { Decimal, ZERO, parseDec } from './decimal';
-import { BASE_UNIT, UNITS, dimensionOf, isCompatible, toBase, UnitError } from './units';
-import type { CostLine, Ingredient, PurchaseBatch, Recipe, Settings, Unit } from '../types';
+import { BASE_UNIT, isCompatible, packOf, toBase, toBaseIng, unitDef, unitLabel, UnitError } from './units';
+import type { BuiltinUnit, CostLine, Ingredient, PackSize, PurchaseBatch, Recipe, Settings, Unit } from '../types';
 
 /* ------------------------------------------------------------------ */
 /* Validation                                                          */
@@ -14,48 +14,71 @@ export function positive(v: string | undefined, label: string, errors: string[],
   return d;
 }
 
+type IngUnits = Pick<Ingredient, 'dimension' | 'density'> & { packs?: PackSize[] };
+
+/** "1 packet contains 25 piece" for this purchase: typed on the purchase, else the ingredient's pack size. */
+export function purchasePack(b: Partial<PurchaseBatch>, ing: IngUnits): { contains: Decimal; unit: BuiltinUnit } | null {
+  if (!b.unit || directUnit(b.unit, ing)) return null;
+  const typed = parseDec(b.contains);
+  if (typed && typed.gt(0) && b.containsUnit && isCompatible(b.containsUnit, ing.dimension, ing.density)) return { contains: typed, unit: b.containsUnit };
+  const p = packOf(b.unit, ing);
+  return p ? { contains: new Decimal(p.contains), unit: p.containsUnit } : null;
+}
+
+/** The unit measures the ingredient directly (kg for a weighed item) – no pack size involved. */
+export function directUnit(u: Unit, ing: IngUnits): boolean {
+  const d = unitDef(u);
+  return !!d && isCompatible(u, ing.dimension, ing.density);
+}
+
 /**
- * Usable quantity is optional. When left empty and the purchase unit can be
- * converted to the ingredient's unit, everything purchased counts as usable.
+ * Usable quantity is optional. When empty it is worked out automatically:
+ * same kind of unit → everything purchased; packet/box/custom unit → quantity × pack size.
  */
-export function fillUsable<T extends Partial<PurchaseBatch>>(b: T, ing: Pick<Ingredient, 'dimension' | 'density'>): T {
+export function fillUsable<T extends Partial<PurchaseBatch>>(b: T, ing: IngUnits): T {
   if (String(b.usableQuantity ?? '').trim() !== '') return b;
-  if (b.unit && UNITS[b.unit] && isCompatible(b.unit, ing.dimension, ing.density))
-    return { ...b, usableQuantity: b.quantity ?? '', usableUnit: b.unit };
+  if (!b.unit) return b;
+  if (directUnit(b.unit, ing)) return { ...b, usableQuantity: b.quantity ?? '', usableUnit: b.unit };
+  const pack = purchasePack(b, ing);
+  const q = parseDec(b.quantity);
+  if (pack && q) return { ...b, usableQuantity: q.mul(pack.contains).toString(), usableUnit: pack.unit };
   return b;
 }
 
-/** True when the purchase is in pieces/packets but the ingredient is costed by weight/volume, so contents are needed. */
-export function needsContents(unit: PurchaseBatch['unit'] | undefined, ing: Pick<Ingredient, 'dimension' | 'density'>): boolean {
-  if (!unit || !UNITS[unit]) return false;
-  const d = UNITS[unit].dimension;
-  return (d === 'piece' || d === 'packet') && !isCompatible(unit, ing.dimension, ing.density);
+/** g ↔ ml without a density: a unit mismatch, never a "pack size". */
+export function measureMismatch(u: Unit | undefined, ing: IngUnits): boolean {
+  const d = unitDef(u);
+  const m = (x: string) => x === 'mass' || x === 'volume';
+  return !!d && m(d.dimension) && m(ing.dimension) && d.dimension !== ing.dimension && !isCompatible(u!, ing.dimension, ing.density);
 }
 
-export function validateBatch(input: Partial<PurchaseBatch>, ing: Pick<Ingredient, 'dimension' | 'density'>): string[] {
+/** True when the purchase unit needs a pack size ("1 packet contains …") that is not known yet. */
+export function needsContents(unit: Unit | undefined, ing: IngUnits): boolean {
+  if (!unit) return false;
+  return !directUnit(unit, ing) && !packOf(unit, ing) && !measureMismatch(unit, ing);
+}
+
+export function validateBatch(input: Partial<PurchaseBatch>, ing: IngUnits): string[] {
   const b = fillUsable(input, ing);
   const errors: string[] = [];
   if (!b.purchaseDate) errors.push('Purchase date is required');
   positive(b.price, 'Purchase price', errors, true);
   const q = positive(b.quantity, 'Purchased quantity', errors);
-  if (String(b.usableQuantity ?? '').trim() === '' && needsContents(b.unit, ing)) {
+  if (!b.unit || !(unitDef(b.unit) || packOf(b.unit, ing))) errors.push('Purchase unit is required');
+  if (errors.length) return errors;
+  if (String(b.usableQuantity ?? '').trim() === '' && measureMismatch(b.unit, ing)) {
     errors.push(
-      `You bought in ${UNITS[b.unit!].label}s but this ingredient is costed per ${BASE_UNIT[ing.dimension]}. ` +
-        `Enter how many ${BASE_UNIT[ing.dimension]} you get in total, or change "Measured & costed in" to ${b.unit === 'packet' ? 'Packets' : 'Pieces'}.`,
+      `Purchase unit "${unitLabel(b.unit)}" doesn't match an ingredient measured in ${BASE_UNIT[ing.dimension]} (g and ml can't be mixed unless a density is set). ` +
+        `Use a ${BASE_UNIT[ing.dimension]}-type unit or enter the usable quantity in ${BASE_UNIT[ing.dimension]}.`,
     );
     return errors;
   }
-  if (String(b.usableQuantity ?? '').trim() === '' && b.unit && UNITS[b.unit] && !isCompatible(b.unit, ing.dimension, ing.density)) {
-    errors.push(
-      `Purchase unit "${UNITS[b.unit].label}" doesn't match an ingredient measured in ${BASE_UNIT[ing.dimension]}` +
-        (ing.dimension === 'mass' || ing.dimension === 'volume' ? ` (g and ml can't be mixed unless a density is set)` : '') +
-        `. Use a ${BASE_UNIT[ing.dimension]}-type unit or enter the usable quantity in ${BASE_UNIT[ing.dimension]}.`,
-    );
+  if (String(b.usableQuantity ?? '').trim() === '') {
+    errors.push(`Enter how many ${BASE_UNIT[ing.dimension]} one ${unitLabel(b.unit, ing)} contains, e.g. 1 ${unitLabel(b.unit, ing)} = 25 ${BASE_UNIT[ing.dimension]}.`);
     return errors;
   }
   const u = positive(b.usableQuantity, 'Usable quantity', errors);
-  if (!b.unit || !UNITS[b.unit]) errors.push('Purchase unit is required');
-  if (!b.usableUnit || !UNITS[b.usableUnit]) errors.push('Usable unit is required');
+  if (!b.usableUnit || !unitDef(b.usableUnit)) errors.push('Usable unit is required');
   if (errors.length) return errors;
 
   let usableBase: Decimal;
@@ -65,20 +88,14 @@ export function validateBatch(input: Partial<PurchaseBatch>, ing: Pick<Ingredien
     errors.push(`Usable quantity: ${(e as Error).message}`);
     return errors;
   }
-  // If the purchase unit is itself a measure of the same kind, usable cannot exceed purchased.
-  const pDim = dimensionOf(b.unit!);
-  const container = (pDim === 'piece' || pDim === 'packet') && pDim !== ing.dimension;
-  if (!container) {
-    try {
-      const purchasedBase = toBase(q!, b.unit!, ing.dimension, ing.density);
-      if (usableBase.gt(purchasedBase)) errors.push('Usable quantity cannot be more than the purchased quantity');
-    } catch (e) {
-      errors.push(
-        `Purchase unit "${UNITS[b.unit!].label}" is not compatible with an ingredient measured in ${BASE_UNIT[ing.dimension]}. ` +
-          `Use a matching unit, add a density, or buy as packet/piece and enter the usable quantity.`,
-      );
-    }
+  // When the purchased amount is known in the ingredient's unit, usable cannot exceed it.
+  let purchasedBase: Decimal | null = null;
+  if (directUnit(b.unit!, ing)) purchasedBase = toBase(q!, b.unit!, ing.dimension, ing.density);
+  else {
+    const pack = purchasePack(b, ing);
+    if (pack) purchasedBase = toBase(q!.mul(pack.contains), pack.unit, ing.dimension, ing.density);
   }
+  if (purchasedBase && usableBase.gt(purchasedBase)) errors.push('Usable quantity cannot be more than the purchased quantity');
   return errors;
 }
 
@@ -208,7 +225,7 @@ function inventoryLineCost(
     id: '',
     name: ing?.name ?? fallbackName ?? 'Unknown item',
     quantity,
-    unit: unit ?? '',
+    unit: unit ? unitLabel(unit, ing) : '',
     unitCost: null,
     baseUnit: ing ? BASE_UNIT[ing.dimension] : '',
     cost: null,
@@ -220,7 +237,7 @@ function inventoryLineCost(
   const uc = ctx.unitCosts.get(ing.id);
   if (!uc || !uc.cost) return { ...res, warning: `No purchase cost for ${ing.name}${uc?.error ? ` (${uc.error})` : ''}` };
   try {
-    const base = toBase(q, unit, ing.dimension, ing.density);
+    const base = toBaseIng(q, unit, ing);
     return { ...res, unitCost: uc.cost, cost: uc.cost.mul(base) };
   } catch (e) {
     return { ...res, unitCost: uc.cost, warning: (e as Error).message };

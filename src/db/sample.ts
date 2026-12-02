@@ -130,7 +130,7 @@ export function findSampleData(ingredients: Ingredient[], recipes: Recipe[]) {
 
 /** Remove sample data. Sample ingredients still used by the owner's own recipes are kept. */
 export async function removeSampleData(): Promise<{ recipes: number; ingredients: number; kept: string[] }> {
-  return db.transaction('rw', [db.ingredients, db.purchases, db.recipes, db.snapshots], async () => {
+  return db.transaction('rw', [db.ingredients, db.purchases, db.recipes, db.snapshots, db.stock], async () => {
     const found = findSampleData(await db.ingredients.toArray(), await db.recipes.toArray());
     const removeRecipeIds = new Set(found.recipes.map((r) => r.id));
     for (const id of removeRecipeIds) {
@@ -147,6 +147,7 @@ export async function removeSampleData(): Promise<{ recipes: number; ingredients
         continue;
       }
       await db.purchases.where('ingredientId').equals(i.id).delete();
+      await db.stock.where('ingredientId').equals(i.id).delete();
       await db.ingredients.delete(i.id);
       ingredients++;
     }
