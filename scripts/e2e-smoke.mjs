@@ -234,7 +234,7 @@ const hit = (sel) => mp.evaluate((s) => {
   const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   return !!top && (el === top || el.contains(top));
 }, sel);
-for (const k of ['counter', 'sales', 'dashboard', 'ingredients', 'recipes', 'settings']) ok(await hit(`.nav a[href="#/${k}"]`), `menu "${k}" is tappable above the host badge`);
+for (const k of ['counter', 'sales', 'dashboard', 'ingredients', 'recipes', 'more']) ok(await hit(`.nav a[href="#/${k}"]`), `menu "${k}" is tappable above the host badge`);
 await mp.getByRole('button', { name: 'Add ingredient' }).click();
 await mp.getByPlaceholder('Rolled Oats').fill('Badge Test Oats');
 await mp.getByPlaceholder('Grains').fill('Grains');

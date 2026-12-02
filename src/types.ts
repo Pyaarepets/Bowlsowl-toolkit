@@ -37,8 +37,16 @@ export interface PurchaseBatch {
   usableUnit: Unit; // must belong to the ingredient's dimension
   expiryDate?: string;
   notes?: string;
+  /** Payment recorded in the Finance cashbook (optional). */
+  payment?: PurchasePayment;
   createdAt: number;
   updatedAt?: number;
+}
+
+export interface PurchasePayment {
+  status: 'paid' | 'pending' | 'skipped'; // skipped = paid before the books started / not tracked
+  accountId?: string;
+  txnId?: string;
 }
 
 export interface RecipeLine {

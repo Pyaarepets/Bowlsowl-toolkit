@@ -6,6 +6,9 @@ import { Decimal, unitMoney } from '../lib/decimal';
 import { today } from '../lib/csv';
 import { ValidationError, addPurchase, saveIngredient, updatePurchase } from '../db/repo';
 import { NUTRIENTS, hasNutrition } from '../lib/nutrition';
+import { PaymentPicker } from './PaymentPicker';
+import { recordPurchasePayment, syncLinkedPurchase, type PayChoice } from '../lib/purchasePay';
+import { db } from '../db/db';
 import type { Dimension, Ingredient, Nutrition, PurchaseBatch, Unit } from '../types';
 import type { AppData } from '../lib/useData';
 
@@ -155,6 +158,7 @@ export function IngredientModal({ data, ingredient, onClose, onSaved }: { data: 
     setBatch((b) => ({ ...b, usableQuantity: '', usableUnit: unitsFor(d).includes(b.unit) ? b.unit : BASE_UNIT[d] }));
   };
 
+  const [pay, setPay] = useState<PayChoice>(null);
   const save = async () => {
     setSaving(true);
     try {
@@ -162,6 +166,10 @@ export function IngredientModal({ data, ingredient, onClose, onSaved }: { data: 
         { ...form, id: ingredient?.id, supplier: form.supplier || undefined, notes: form.notes || undefined, nutrition },
         withPurchase ? { ...batch, supplier: batch.supplier || form.supplier || undefined } : undefined,
       );
+      if (withPurchase && pay) {
+        const p = await db.purchases.where('ingredientId').equals(id).first();
+        if (p) await recordPurchasePayment(p, { name: form.name.trim(), category: form.category.trim() }, pay).catch((e) => alert(`Saved – but the payment couldn't be recorded in Finance (${(e as Error).message}). It is listed under Finance → Expenses.`));
+      }
       onSaved?.(id);
       onClose();
     } catch (e) {
@@ -245,6 +253,7 @@ export function IngredientModal({ data, ingredient, onClose, onSaved }: { data: 
             </label>
           </div>
           {withPurchase && <PurchaseFields value={batch} onChange={setBatch} dimension={form.dimension} density={form.density} onSwitchDimension={setDim} />}
+          {withPurchase && <PaymentPicker onChange={setPay} />}
           {preview && <CostPreview cost={preview.cost} errors={preview.errors} dim={form.dimension} />}
         </>
       )}
@@ -287,11 +296,17 @@ export function PurchaseModal({ ingredient, batch, previousCost, onClose }: { in
   const [errors, setErrors] = useState<string[]>([]);
   const preview = liveCost(draft, ingredient.dimension, ingredient.density);
 
+  const [pay, setPay] = useState<PayChoice>(null);
   const save = async () => {
     try {
       const clean = { ...draft, supplier: draft.supplier || undefined, expiryDate: draft.expiryDate || undefined, notes: draft.notes || undefined };
-      if (batch) await updatePurchase({ ...batch, ...clean });
-      else await addPurchase({ ...clean, ingredientId: ingredient.id });
+      const id = batch ? (await updatePurchase({ ...batch, ...clean }), batch.id) : await addPurchase({ ...clean, ingredientId: ingredient.id });
+      const saved = await db.purchases.get(id);
+      if (saved) {
+        const changed = JSON.stringify(pay) !== JSON.stringify(batch?.payment ? (batch.payment.status === 'skipped' ? { status: 'skipped' } : { status: batch.payment.status, accountId: batch.payment.accountId }) : null);
+        const job = pay && (!batch || changed) ? recordPurchasePayment(saved, ingredient, pay) : syncLinkedPurchase(saved, ingredient);
+        await job.catch((e) => alert(`Saved – but the payment couldn't be recorded in Finance (${(e as Error).message}). It is listed under Finance → Expenses.`));
+      }
       onClose();
     } catch (e) {
       setErrors(e instanceof ValidationError ? e.errors : [(e as Error).message]);
@@ -313,6 +328,7 @@ export function PurchaseModal({ ingredient, batch, previousCost, onClose }: { in
       <Errors errors={errors} />
       <PurchaseFields value={draft} onChange={setDraft} dimension={ingredient.dimension} density={ingredient.density} />
       <CostPreview cost={preview.cost} errors={preview.errors} dim={ingredient.dimension} previous={!batch && previousCost ? previousCost : undefined} />
+      <PaymentPicker current={batch?.payment} editing={!!batch} onChange={setPay} />
     </Modal>
   );
 }

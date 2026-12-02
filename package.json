@@ -13,7 +13,8 @@
     "pwa-check": "node scripts/pwa-check.mjs",
     "serve:local": "vite build && tsx scripts/local-server.ts",
     "e2e:orders": "node scripts/e2e-orders.mjs",
-    "push-check": "node scripts/push-check.mjs"
+    "push-check": "node scripts/push-check.mjs",
+    "e2e:finance": "node scripts/e2e-finance.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^8.1.0",

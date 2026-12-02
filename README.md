@@ -27,6 +27,21 @@ Bowl Sowl is an installable app (PWA). It opens full-screen from your home scree
 
 Your data stays in that phone's app storage and is never uploaded. Use *Settings → Backup / Restore* to copy it between devices.
 
+## Finance (More → Finance)
+
+Shared by both owner phones (stored with the counter orders in Netlify Blobs, PIN-protected; no bank/UPI/third-party connections).
+
+- **Overview**: today's sales, money in each account, this month's revenue/costs/net cash, capital.
+- **Income**: counter sales by day – read automatically from paid orders (never re-entered, never duplicated); other income; refunds.
+- **Expenses**: few-second entry with categories (direct costs, operating, assets, financial), "to pay later", receipt photo, recurring expenses with due reminders, and ingredient purchases recorded once from the purchase form.
+- **Investments**: investment and owner withdrawals (never revenue / never expenses), capital balance.
+- **Cashbook**: every money movement, account statements with running balance, transfers (cash → bank etc.), adjustments; CSV.
+- **Accounts**: cash, UPI/PhonePe, bank (+ others), opening balances, books start date, where sales go, history of changes.
+- Finance backup: Settings → Download / Restore finance backup (restore only adds missing records).
+- Branch deploys / deploy previews automatically use a separate test store (`/api/health` shows `"store": "preview"`).
+
+Tests: `npm test` (all), `npm run e2e:finance` (two phones, against `npm run serve:local`).
+
 ## Counter orders & customer data
 
 Staff take orders on a **counter phone**; the owner sees sales and customers live on their own phone.

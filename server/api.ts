@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import type { KV } from './store';
 import { addSubscription, countSubscriptions, getVapid, hasSubscription, notifyOwner, removeSubscription, validSubscription, type PushEnv } from './push';
 import { money as fmtMoney } from './format';
+import { handleFinance, statsOnOrder } from './finance';
 import {
   MAX_LINES, MAX_QTY, buildUpiUri, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
   type CreateOrderRequest, type Customer, type Menu, type MenuItem, type Order,
@@ -11,6 +12,8 @@ import {
 export interface Env extends PushEnv {
   ADMIN_PIN?: string;
   ADMIN_SECRET?: string; // optional extra secret for signing tokens
+  /** 'production' or 'preview' – shown on /health so test deploys can be verified. */
+  STORE_LABEL?: string;
   now?: () => number;
 }
 
@@ -154,7 +157,7 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '') || null;
 
   try {
-    if (path === '/health' && method === 'GET') return json(200, { ok: true, ownerConfigured: !!env.ADMIN_PIN });
+    if (path === '/health' && method === 'GET') return json(200, { ok: true, ownerConfigured: !!env.ADMIN_PIN, store: env.STORE_LABEL ?? 'production' });
     if (path === '/push/key' && method === 'GET') return json(200, { publicKey: (await getVapid(kv, env)).publicKey });
 
     if (path === '/admin/login' && method === 'POST') {
@@ -173,6 +176,10 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
 
     if (!path.startsWith('/admin/')) return fail(404, 'Not found');
     if (!checkToken(env, token, now)) return fail(401, 'Please log in again', { code: 'AUTH' });
+
+    /* ---- finance (both owner phones) ---- */
+    const fin = await handleFinance(path, method, url, body, kv, now, json, fail);
+    if (fin) return fin;
 
     /* ---- menu (published from the owner phone, used by the counter phone) ---- */
     if (path === '/admin/menu' && method === 'GET') return json(200, (await kv.get<Menu>('menu')) ?? { updatedAt: 0, business: { name: 'Bowl Sowl', upiId: '' }, items: [] });
@@ -236,7 +243,10 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
         o.visitNo = await recordVisit(kv, o, now);
       }
       await kv.set(orderKey(id), o);
-      if (o.status === 'paid') await notifyPaid(kv, env, o);
+      if (o.status === 'paid') {
+        await statsOnOrder(kv, o, 1);
+        await notifyPaid(kv, env, o);
+      }
       return json(201, { order: withUpi(o) });
     }
 
@@ -252,6 +262,7 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
         o.updatedAt = now;
         o.visitNo = await recordVisit(kv, o, now);
         await kv.set(orderKey(o.id), o);
+        await statsOnOrder(kv, o, 1);
         await notifyPaid(kv, env, o);
         return json(200, { order: o });
       }
@@ -268,6 +279,7 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       if (!o) return fail(404, 'Order not found');
       await kv.set(`deleted/${del[1]}`, { ...o, deletedAt: now }); // kept in case of a mistake
       await kv.delete(orderKey(o.id));
+      if (o.status === 'paid') await statsOnOrder(kv, o, -1);
       if (o.status === 'paid' && o.customer.phone) await rebuildCustomer(kv, o.customer.phone);
       return json(200, { ok: true, id: o.id });
     }

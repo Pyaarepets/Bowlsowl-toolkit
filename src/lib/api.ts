@@ -25,7 +25,7 @@ export const ownerToken = {
   clear: () => { ls.set(OWNER_KEY, null); window.dispatchEvent(new Event('bs-owner-change')); },
 };
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   const auth = ownerToken.get();
   try {
@@ -46,6 +46,8 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   }
   return data as T;
 }
+
+const req = request;
 
 export type OrderWithUpi = Order & { upiUri?: string };
 

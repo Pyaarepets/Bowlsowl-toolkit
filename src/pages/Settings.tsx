@@ -7,6 +7,7 @@ import { download, today } from '../lib/csv';
 import { clearAll, exportBackup, importBackup, saveSettings } from '../db/repo';
 import { loadSampleData } from '../db/sample';
 import { RemoveSampleData } from '../components/SampleData';
+import { FinanceBackup } from '../components/FinanceBackup';
 import { InstallCard } from '../components/PwaPrompts';
 import { OnlineOrderingCard } from '../components/OnlineOrdering';
 import type { ServerState } from '../lib/ownerSync';
@@ -84,6 +85,7 @@ export default function SettingsPage({ data, server }: { data: AppData; server: 
             <button className="btn" onClick={() => file.current?.click()}>Restore from backup…</button>
             <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) restore(f); e.target.value = ''; }} />
           </div>
+          <FinanceBackup />
           <p className="small muted">
             Storage: {persisted === null ? 'unknown' : persisted ? 'persistent ✓' : 'best-effort (browser may clear under low disk space)'}{usage && ` · ${usage}`}
             {' · '}{data.ingredients.length} ingredients, {data.purchases.length} purchases, {data.recipes.length} recipes

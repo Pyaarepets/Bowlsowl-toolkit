@@ -10,6 +10,7 @@ import { fmtDate, today } from '../lib/csv';
 import { go } from '../lib/route';
 import { ValidationError, deleteIngredient, deletePurchase } from '../db/repo';
 import type { PurchaseBatch } from '../types';
+import { removeLinkedPurchase } from '../lib/purchasePay';
 import { NUTRIENTS, hasNutrition, nutritionBasisLabel } from '../lib/nutrition';
 
 export default function IngredientDetail({ id, data }: { id: string; data: AppData }) {
@@ -45,6 +46,11 @@ export default function IngredientDetail({ id, data }: { id: string; data: AppDa
 
   const removeBatch = async (b: PurchaseBatch) => {
     if (!confirm(`Delete the purchase of ${fmtDate(b.purchaseDate)} (₹${b.price})? Historical records are normally kept – only delete entries made by mistake.`)) return;
+    if (b.payment?.txnId) {
+      if (confirm('This purchase is recorded in the Finance cashbook. Remove that cashbook entry too?\n\nOK = remove it as well · Cancel = keep the cashbook entry')) {
+        try { await removeLinkedPurchase(b); } catch (e) { alert(`Couldn't remove the cashbook entry (${(e as Error).message}). Remove it in Finance → Expenses.`); }
+      }
+    }
     await deletePurchase(b.id);
   };
 

@@ -378,3 +378,28 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 
 /* Messages sit at the top so they never cover the counter's buttons. */
 .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto !important; }
+
+/* ---------- More menu ---------- */
+.more-list { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.more-item { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; padding: 16px; background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); text-decoration: none; color: var(--ink); }
+.more-item b { display: block; font-size: 1.05rem; color: var(--green-900); }
+.more-icon { width: 44px; height: 44px; border-radius: 12px; background: var(--green-50); color: var(--green-700); display: flex; align-items: center; justify-content: center; }
+.more-arrow { font-size: 1.6rem; color: var(--muted); }
+
+/* ---------- Finance ---------- */
+.fin-tabs { position: sticky; top: 0; z-index: 5; background: var(--cream); padding-top: 4px; }
+.quick-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.quick-actions .btn { flex: 1 1 auto; justify-content: center; }
+.fin-list { display: flex; flex-direction: column; }
+.fin-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--cream-2); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+.fin-row:hover { background: var(--green-50); }
+.fin-row-main { display: flex; flex-direction: column; min-width: 0; }
+.fin-row-main b { overflow: hidden; text-overflow: ellipsis; }
+.fin-row-amt { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.amt-in { color: var(--green-700); }
+.amt-out { color: var(--brown); }
+.fin-amount input { font-size: 1.6rem; padding: 10px 12px; font-variant-numeric: tabular-nums; }
+.fin-amount b { font-size: 1.3rem; }
+.chip-set { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-opt { border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 0.88rem; color: var(--ink); cursor: pointer; }
+.chip-opt.on { background: var(--green-900); border-color: var(--green-900); color: var(--cream); }

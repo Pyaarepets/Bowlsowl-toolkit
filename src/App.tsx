@@ -11,6 +11,8 @@ import Reports from './pages/Reports';
 import SettingsPage from './pages/Settings';
 import Counter from './pages/Counter';
 import Sales from './pages/Sales';
+import More from './pages/More';
+import Finance from './pages/finance/Finance';
 import { UpdateBanner } from './components/PwaPrompts';
 import { OwnerLock } from './components/OnlineOrdering';
 import { useAutoPublishMenu, useOwnerAccess } from './lib/ownerSync';
@@ -21,8 +23,11 @@ const NAV = [
   ['dashboard', 'Costing', 'dashboard'],
   ['ingredients', 'Ingredients', 'ingredients'],
   ['recipes', 'Recipes', 'recipes'],
-  ['settings', 'Settings', 'settings'],
+  ['more', 'More', 'more'],
 ] as const;
+
+/** Pages reached from the More menu keep "More" highlighted. */
+const UNDER_MORE = ['more', 'finance', 'settings'];
 
 export default function App() {
   const route = useRoute();
@@ -49,6 +54,8 @@ export default function App() {
   else if (section === 'recipes') page = <Recipes data={data} />;
   else if (section === 'reports') page = <Reports data={data} />;
   else if (section === 'settings') page = <SettingsPage data={data} server={access.server} />;
+  else if (section === 'more') page = <More />;
+  else if (section === 'finance') page = <Finance tab={id} data={data} server={access.server} />;
   else page = <Dashboard data={data} />;
 
   return (
@@ -60,7 +67,7 @@ export default function App() {
           </a>
           <nav className="nav" aria-label="Main">
             {NAV.map(([key, label, icon]) => (
-              <a key={key} href={'#/' + key} className={section === key || (key === 'dashboard' && section === 'reports') ? 'active' : ''}>
+              <a key={key} href={'#/' + key} className={section === key || (key === 'dashboard' && section === 'reports') || (key === 'more' && UNDER_MORE.includes(section)) ? 'active' : ''}>
                 <Icon name={icon} size={20} />
                 <span>{label}</span>
               </a>
