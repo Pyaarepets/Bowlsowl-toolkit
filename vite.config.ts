@@ -24,9 +24,9 @@ export default defineConfig({
         theme_color: '#f9f2ea',
         categories: ['business', 'food', 'productivity'],
         icons: [
-          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/app-v2-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/app-v2-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/app-v2-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
           { name: 'Counter', url: './#/counter', icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
