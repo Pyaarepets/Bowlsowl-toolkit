@@ -6,7 +6,7 @@ import { money as fmtMoney } from './format';
 import { handleFinance, statsOnOrder } from './finance';
 import { handleBackup } from './backup';
 import {
-  MAX_LINES, MAX_QTY, buildUpiUri, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
+  MAX_LINES, MAX_QTY, buildUpiUri, cashChange, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
   type CreateOrderRequest, type Customer, type Menu, type MenuItem, type Order,
 } from '../src/shared/ordering';
 
@@ -241,6 +241,13 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
         items, total: total.toFixed(2), note: clean(r.note, 200) || undefined,
         upiNote: `${menu.business.name} ${id}`.slice(0, 50), upiId: menu.business.upiId, payeeName: menu.business.name,
       };
+      if (pay === 'cash' && r.cashGiven !== undefined && r.cashGiven !== null && String(r.cashGiven).trim() !== '') {
+        const c = cashChange(o.total, String(r.cashGiven));
+        if (!c) return fail(400, 'Enter the cash received as a number, e.g. 500');
+        if (Number(c.short) > 0) return fail(400, `Cash received is ₹${c.short} less than the total ₹${o.total}`);
+        o.cashGiven = Number(r.cashGiven).toFixed(2);
+        o.change = c.change;
+      }
       if (o.status === 'paid') {
         o.paidAt = now;
         o.visitNo = await recordVisit(kv, o, now);

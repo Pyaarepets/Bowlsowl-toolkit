@@ -1,3 +1,4 @@
+import { cashChange, cashSuggestions } from '../src/shared/ordering';
 import { handle, type Env } from './api';
 import { MemoryKV } from './store';
 import type { Menu, Order } from '../src/shared/ordering';
@@ -171,5 +172,28 @@ describe('order history by month', () => {
     expect((await call('GET', '/admin/orders?month=2026-12', undefined, T)).data.orders.length).toBe(1);
     expect((await call('GET', '/admin/orders?month=bad', undefined, T)).status).toBe(400);
     expect((await call('GET', '/admin/customers/9876543210', undefined, T)).data.customer.visits).toBe(2);
+  });
+});
+
+describe('cash and change', () => {
+  it('works out the change: ₹69 + ₹129 = ₹198, customer gives ₹500 → return ₹302', () => {
+    expect(cashChange('198.00', '500')).toEqual({ change: '302.00', short: '0.00' });
+    expect(cashChange('198.00', '198')).toEqual({ change: '0.00', short: '0.00' });
+    expect(cashChange('198.00', '150')).toEqual({ change: '0.00', short: '48.00' });
+    expect(cashChange('99.50', '100')).toEqual({ change: '0.50', short: '0.00' });
+    expect(cashChange('198.00', 'abc')).toBeNull();
+    expect(cashChange('198.00', '-5')).toBeNull();
+    expect(cashSuggestions('198.00')).toEqual(['198', '200', '500', '1000', '2000']);
+    expect(cashSuggestions('257.50')).toEqual(['257.50', '260', '300', '500', '1000', '2000']);
+  });
+  it('stores cash given and change on the order; refuses less than the total', async () => {
+    // 2 × 79 + 99.5 = 257.50
+    const r = await order({ method: 'cash', cashGiven: '500' });
+    expect(r.status).toBe(201);
+    expect(r.data.order).toMatchObject({ status: 'paid', total: '257.50', cashGiven: '500.00', change: '242.50' });
+    const short = await order({ method: 'cash', cashGiven: '200' });
+    expect(short.status).toBe(400);
+    expect(short.data.error).toMatch(/57.50 less/);
+    expect((await order({ method: 'cash' })).data.order.cashGiven).toBeUndefined(); // still optional
   });
 });

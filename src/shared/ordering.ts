@@ -56,6 +56,9 @@ export interface Order {
   payeeName: string;
   /** Visit number for this customer (1 = first visit), set when paid. */
   visitNo?: number;
+  /** Cash orders: amount the customer gave and the change returned (₹). */
+  cashGiven?: string;
+  change?: string;
 }
 
 export interface Customer {
@@ -74,6 +77,8 @@ export interface CreateOrderRequest {
   name?: string;
   method: PaymentMethod;
   note?: string;
+  /** Cash handed over by the customer (₹), to work out the change. Optional. */
+  cashGiven?: string;
 }
 
 /* ---------------- helpers (shared client/server) ---------------- */
@@ -116,3 +121,26 @@ export function monthOfOrderId(id: string): string | null {
 
 export const MAX_QTY = 50;
 export const MAX_LINES = 40;
+
+/**
+ * Change to return for a cash payment, in paise-exact strings.
+ * Returns null for an invalid amount; `short` when the customer gave less than the total.
+ */
+export function cashChange(total: string, given: string): { change: string; short: string } | null {
+  const t = Number(total);
+  const v = String(given ?? '').trim();
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(v) || !Number.isFinite(t)) return null;
+  const paise = (x: number) => Math.round(x * 100);
+  const diff = paise(Number(v)) - paise(t);
+  const fmt = (p: number) => (p / 100).toFixed(2);
+  return diff >= 0 ? { change: fmt(diff), short: '0.00' } : { change: '0.00', short: fmt(-diff) };
+}
+
+/** Quick buttons for the cash screen: exact amount, then the usual notes that cover the total. */
+export function cashSuggestions(total: string): string[] {
+  const t = Number(total);
+  const out = new Set<number>([t]);
+  for (const step of [10, 50, 100, 500]) out.add(Math.ceil(t / step) * step);
+  for (const note of [100, 200, 500, 1000, 2000]) if (note >= t) out.add(note);
+  return [...out].filter((x) => x >= t).sort((a, b) => a - b).slice(0, 6).map((x) => (Number.isInteger(x) ? String(x) : x.toFixed(2)));
+}

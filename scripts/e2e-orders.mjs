@@ -86,8 +86,18 @@ ok((await counter.locator('.cust-chip').innerText()).includes('Riya'), 'returnin
 ok((await counter.getByLabel('Customer name').inputValue()) === 'Riya', 'name pre-filled for returning customer');
 await shot(counter, 'pos-customer');
 await counter.getByRole('button', { name: '💵 Cash' }).click();
+await counter.getByLabel('Cash received').waitFor();
+const due = (await counter.locator('.pay-amount').innerText()).replace(/[^\d.]/g, '');
+await counter.getByLabel('Cash received').fill('50');
+ok(/Short by/.test(await counter.locator('.cash-change').innerText()) && await counter.getByRole('button', { name: /Cash received/ }).isDisabled(), 'less cash than the total: shows "Short by" and blocks the order');
+await counter.getByRole('button', { name: '₹500' }).click();
+const change = (500 - Number(due)).toFixed(2);
+ok((await counter.getByLabel('Change to return').innerText()).includes(Number(change).toLocaleString('en-IN', { minimumFractionDigits: 2 })), `customer gives ₹500 for ₹${due} → return ₹${change}`);
+await shot(counter, 'pos-cash-change');
+await counter.getByRole('button', { name: /Cash received/ }).click();
 await counter.getByText('Order placed').waitFor();
-ok((await counter.locator('.pos-pay').innerText()).includes('visit #2'), 'cash order placed instantly – visit #2');
+ok((await counter.locator('.pos-pay').innerText()).includes('visit #2'), 'cash order placed – visit #2');
+ok((await counter.locator('.cash-change.done').innerText()).includes('₹500.00'), 'order screen shows cash received and change');
 await counter.getByRole('button', { name: '+ New order' }).click();
 
 // 3) walk-in, no number, cash
@@ -98,6 +108,7 @@ await counter.getByText('Enter a valid 10-digit mobile number').waitFor();
 ok(true, 'mobile number is required unless marked walk-in');
 await counter.getByRole('button', { name: 'No number (walk-in)' }).click();
 await counter.getByRole('button', { name: '💵 Cash' }).click();
+await counter.getByRole('button', { name: /Cash received/ }).click(); // exact amount, no change
 await counter.getByText('Order placed').waitFor();
 ok(true, 'walk-in order without number placed');
 await counter.getByRole('button', { name: '+ New order' }).click();

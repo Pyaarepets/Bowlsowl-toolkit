@@ -3,9 +3,9 @@ import { Qr } from '../components/Qr';
 import { Icon } from '../components/Icon';
 import { ApiError, api, type OrderWithUpi } from '../lib/api';
 import { Decimal, money } from '../lib/decimal';
-import { MAX_QTY, normalizePhone, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
+import { MAX_QTY, cashChange, cashSuggestions, normalizePhone, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
 
-type Step = 'items' | 'customer' | 'qr' | 'done';
+type Step = 'items' | 'customer' | 'cash' | 'qr' | 'done';
 
 function daysAgo(ms: number) {
   const d = Math.floor((Date.now() - ms) / 86400000);
@@ -14,7 +14,7 @@ function daysAgo(ms: number) {
 
 export function waReceipt(o: Order) {
   const lines = o.items.map((l) => `${l.qty} × ${l.name} – ₹${l.lineTotal}`).join('\n');
-  const text = `Thank you for visiting Bowl Sowl${o.customer.name ? `, ${o.customer.name}` : ''}! 🥣\nOrder ${o.id}\n${lines}\nTotal ₹${o.total} (${o.method === 'cash' ? 'Cash' : 'UPI'})\nHealthy Bites ♥ Happy Souls`;
+  const text = `Thank you for visiting Bowl Sowl${o.customer.name ? `, ${o.customer.name}` : ''}! 🥣\nOrder ${o.id}\n${lines}\nTotal ₹${o.total} (${o.method === 'cash' ? 'Cash' : 'UPI'})${o.cashGiven ? `\nCash given ₹${o.cashGiven} · Change ₹${o.change}` : ''}\nHealthy Bites ♥ Happy Souls`;
   return `https://wa.me/91${o.customer.phone}?text=${encodeURIComponent(text)}`;
 }
 
@@ -32,6 +32,7 @@ export default function Counter() {
   const [pending, setPending] = useState<OrderWithUpi[]>([]);
   const [showPending, setShowPending] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [given, setGiven] = useState('');
   const [err, setErr] = useState('');
 
   const loadMenu = useCallback(() => {
@@ -69,17 +70,18 @@ export default function Counter() {
   }, [phone10]);
 
   const reset = () => {
-    setCart({}); setPhone(''); setName(''); setWalkIn(false); setKnown(null); setOrder(null); setErr(''); setStep('items');
+    setCart({}); setPhone(''); setName(''); setWalkIn(false); setKnown(null); setOrder(null); setErr(''); setGiven(''); setStep('items');
     loadPending();
   };
 
   const place = async (method: PaymentMethod) => {
     setErr('');
     if (!walkIn && !phone10) return setErr('Enter a valid 10-digit mobile number (or tap “No number”).');
-    if (method === 'cash' && !confirm(`Cash ${money(total)} received?`)) return;
+    // Cash: first ask how much the customer gave, to show the change.
+    if (method === 'cash' && step !== 'cash') { setGiven(''); setStep('cash'); return; }
     setBusy(true);
     try {
-      const r = await api.createOrder({ items: lines.map((l) => ({ id: l.item.id, qty: l.qty })), phone: walkIn ? undefined : phone10!, name: name.trim() || undefined, method });
+      const r = await api.createOrder({ items: lines.map((l) => ({ id: l.item.id, qty: l.qty })), phone: walkIn ? undefined : phone10!, name: name.trim() || undefined, method, cashGiven: method === 'cash' && given.trim() ? given.trim() : undefined });
       setOrder(r.order);
       setStep(method === 'upi' ? 'qr' : 'done');
     } catch (e) {
@@ -141,6 +143,43 @@ export default function Counter() {
       </div>
     );
 
+  if (step === 'cash') {
+    const totalStr = total.toFixed(2);
+    const c = given.trim() ? cashChange(totalStr, given) : null;
+    const ok = !given.trim() || (c && Number(c.short) === 0);
+    return (
+      <div className="pos-pay">
+        <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => { setErr(''); setStep('customer'); }}><Icon name="back" size={14} /> Back</button>
+        <div className="small muted">💵 Cash payment</div>
+        <div className="small" style={{ marginTop: 6 }}>Total to pay</div>
+        <div className="pay-amount">{money(total)}</div>
+        <label className="field" style={{ width: '100%', marginTop: 10 }}>
+          <span>Cash received from customer</span>
+          <div className="input-prefix">
+            <b>₹</b>
+            <input className="pos-phone" value={given} onChange={(e) => setGiven(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" autoComplete="off" placeholder={totalStr.replace(/\.00$/, '')} autoFocus aria-label="Cash received" />
+          </div>
+        </label>
+        <div className="cash-quick">
+          {cashSuggestions(totalStr).map((v) => (
+            <button key={v} type="button" className={'chip-opt' + (Number(given) === Number(v) ? ' on' : '')} onClick={() => setGiven(v)}>
+              {Number(v) === Number(totalStr) ? 'Exact ' : ''}₹{v}
+            </button>
+          ))}
+        </div>
+        {c && Number(c.short) > 0 ? (
+          <div className="cash-change short" role="status"><span>Short by</span><b>{money(new Decimal(c.short))}</b><small>Ask the customer for {money(new Decimal(c.short))} more</small></div>
+        ) : (
+          <div className="cash-change" role="status"><span>Return to customer</span><b aria-label="Change to return">{money(new Decimal(c?.change ?? '0'))}</b>{!given.trim() && <small>Exact amount (no change)</small>}</div>
+        )}
+        {err && <div className="alert error" style={{ marginTop: 12 }}>{err}</div>}
+        <button className="btn primary block" style={{ marginTop: 16 }} disabled={busy || !ok} onClick={() => place('cash')}>
+          ✓ Cash received{c && Number(c.change) > 0 ? ` · give ₹${c.change.replace(/\.00$/, '')} back` : ''}
+        </button>
+      </div>
+    );
+  }
+
   if (step === 'done' && order)
     return (
       <div className="pos-pay">
@@ -148,6 +187,9 @@ export default function Counter() {
         <h1>Order placed</h1>
         <div className="pay-amount" style={{ fontSize: '2rem' }}>{money(new Decimal(order.total))}</div>
         <div className="small muted">{order.id} · {order.method === 'cash' ? '💵 Cash' : '📱 UPI'}{order.visitNo ? ` · ${order.visitNo === 1 ? 'new customer' : `visit #${order.visitNo}`}` : ''}</div>
+        {order.cashGiven && (
+          <div className="cash-change done"><span>Cash received {money(new Decimal(order.cashGiven))} · return</span><b>{money(new Decimal(order.change ?? '0'))}</b></div>
+        )}
         <div className="card" style={{ marginTop: 14, width: '100%', textAlign: 'left' }}>
           {order.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {l.name}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
         </div>
