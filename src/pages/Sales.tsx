@@ -8,7 +8,7 @@ import { ApiError, api, ownerToken, type OrderWithUpi } from '../lib/api';
 import { monthStats, shiftMonth } from '../lib/sales';
 import { Decimal, money, pct } from '../lib/decimal';
 import { download, fmtDateTime, toCsv, today } from '../lib/csv';
-import { monthKey, STATUS_LABEL, type Customer, type Order } from '../shared/ordering';
+import { monthKey, receiptItemName, STATUS_LABEL, type Customer, type Order } from '../shared/ordering';
 import type { ServerState } from '../lib/ownerSync';
 import { waReceipt } from './Counter';
 
@@ -16,15 +16,18 @@ const monthLabel = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateStrin
 const shortTime = (ms: number) => new Date(ms).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function Receipt({ o, onClose }: { o: Order; onClose: () => void }) {
+  // Current menu names: older orders stored "Name (description)" – the customer sees the name only.
+  const [names, setNames] = useState<Map<string, string>>();
+  useEffect(() => { api.menu().then((m) => setNames(new Map(m.items.map((i) => [i.id, i.name])))).catch(() => undefined); }, []);
   return (
-    <Modal title={`Receipt ${o.id}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Close</button>{o.customer.phone && <a className="btn" href={waReceipt(o)} target="_blank" rel="noreferrer">WhatsApp</a>}<button className="btn primary" onClick={() => window.print()}><Icon name="print" /> Print</button></>}>
+    <Modal title={`Receipt ${o.id}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Close</button>{o.customer.phone && <a className="btn" href={waReceipt(o, names)} target="_blank" rel="noreferrer">WhatsApp</a>}<button className="btn primary" onClick={() => window.print()}><Icon name="print" /> Print</button></>}>
       <div className="receipt">
         <div style={{ display: 'flex', justifyContent: 'center' }}><Wordmark height={60} /></div>
         <div className="kv"><span>Order</span><b>{o.id}</b></div>
         <div className="kv"><span>Date</span><span>{fmtDateTime(o.paidAt ?? o.createdAt)}</span></div>
         <div className="kv"><span>Customer</span><span>{[o.customer.name, o.customer.phone].filter(Boolean).join(' · ') || 'Walk-in'}{o.visitNo ? ` · visit #${o.visitNo}` : ''}</span></div>
         <div className="section-title">Items</div>
-        {o.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {l.name} @ {money(new Decimal(l.price))}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
+        {o.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {receiptItemName(l, names)} @ {money(new Decimal(l.price))}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
         <div className="kv big"><span>Total</span><span className="v">{money(new Decimal(o.total))}</span></div>
         <div className="kv"><span>Payment</span><span>{o.method === 'cash' ? 'Cash' : `UPI to ${o.upiId}`} · {STATUS_LABEL[o.status]}</span></div>
         <p className="small muted" style={{ textAlign: 'center' }}>Healthy Bites ♥ Happy Souls</p>

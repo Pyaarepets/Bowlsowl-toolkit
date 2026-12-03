@@ -3,7 +3,7 @@ import { Qr } from '../components/Qr';
 import { Icon } from '../components/Icon';
 import { ApiError, api, type OrderWithUpi } from '../lib/api';
 import { Decimal, money } from '../lib/decimal';
-import { MAX_QTY, cashChange, cashSuggestions, normalizePhone, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
+import { MAX_QTY, cashChange, cashSuggestions, normalizePhone, receiptItemName, receiptText, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
 
 type Step = 'items' | 'customer' | 'cash' | 'qr' | 'done';
 
@@ -12,10 +12,8 @@ function daysAgo(ms: number) {
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
-export function waReceipt(o: Order) {
-  const lines = o.items.map((l) => `${l.qty} × ${l.name} – ₹${l.lineTotal}`).join('\n');
-  const text = `Thank you for visiting Bowl Sowl${o.customer.name ? `, ${o.customer.name}` : ''}! 🥣\nOrder ${o.id}\n${lines}\nTotal ₹${o.total} (${o.method === 'cash' ? 'Cash' : 'UPI'})${o.cashGiven ? `\nCash given ₹${o.cashGiven} · Change ₹${o.change}` : ''}\nHealthy Bites ♥ Happy Souls`;
-  return `https://wa.me/91${o.customer.phone}?text=${encodeURIComponent(text)}`;
+export function waReceipt(o: Order, names?: Map<string, string>) {
+  return `https://wa.me/91${o.customer.phone}?text=${encodeURIComponent(receiptText(o, names))}`;
 }
 
 export default function Counter() {
@@ -47,6 +45,7 @@ export default function Counter() {
   const items = menu?.items.filter((i) => i.available) ?? [];
   const cats = useMemo(() => Array.from(new Set(items.map((i) => i.category))), [items]);
   const byId = new Map(items.map((i) => [i.id, i]));
+  const menuNames = new Map((menu?.items ?? []).map((i) => [i.id, i.name]));
   const lines = Object.entries(cart).filter(([id]) => byId.has(id)).map(([id, qty]) => ({ item: byId.get(id)!, qty }));
   const count = lines.reduce((a, l) => a + l.qty, 0);
   const total = lines.reduce((a, l) => a.add(new Decimal(l.item.price).mul(l.qty)), new Decimal(0));
@@ -191,10 +190,10 @@ export default function Counter() {
           <div className="cash-change done"><span>Cash received {money(new Decimal(order.cashGiven))} · return</span><b>{money(new Decimal(order.change ?? '0'))}</b></div>
         )}
         <div className="card" style={{ marginTop: 14, width: '100%', textAlign: 'left' }}>
-          {order.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {l.name}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
+          {order.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {receiptItemName(l, menuNames)}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
         </div>
         <button className="btn primary block" style={{ marginTop: 16 }} onClick={reset} autoFocus>+ New order</button>
-        {order.customer.phone && <a className="btn block" style={{ marginTop: 8 }} href={waReceipt(order)} target="_blank" rel="noreferrer">Send receipt on WhatsApp</a>}
+        {order.customer.phone && <a className="btn block" style={{ marginTop: 8 }} href={waReceipt(order, menuNames)} target="_blank" rel="noreferrer">Send receipt on WhatsApp</a>}
       </div>
     );
 

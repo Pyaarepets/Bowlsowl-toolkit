@@ -1,4 +1,4 @@
-import { cashChange, cashSuggestions } from '../src/shared/ordering';
+import { cashChange, cashSuggestions, receiptText } from '../src/shared/ordering';
 import { handle, type Env } from './api';
 import { MemoryKV } from './store';
 import type { Menu, Order } from '../src/shared/ordering';
@@ -195,5 +195,31 @@ describe('cash and change', () => {
     expect(short.status).toBe(400);
     expect(short.data.error).toMatch(/57.50 less/);
     expect((await order({ method: 'cash' })).data.order.cashGiven).toBeUndefined(); // still optional
+  });
+});
+
+describe('WhatsApp receipt', () => {
+  it('shows item names, amounts and total – never the description / ingredients', async () => {
+    const menu = { ...MENU, items: [{ id: 'co', name: 'Classic Oats', category: 'Bowls', variant: 'Overnight Soaked Oats, Chia Seeds, Peanut Butter, mixed Seed', price: '99', available: true }, { id: 'og', name: 'OG Protein Oats', category: 'Bowls', variant: 'Overnight Soaked Oats, Protein Rich Musli', price: '129', available: true }] };
+    await call('PUT', '/admin/menu', menu, T);
+    const r = await call('POST', '/admin/orders', { items: [{ id: 'co', qty: 1 }, { id: 'og', qty: 2 }], phone: '9876543210', name: 'Saswati', method: 'cash', cashGiven: '500' }, T);
+    const o = r.data.order;
+    expect(o.items[0]).toMatchObject({ name: 'Classic Oats', variant: 'Overnight Soaked Oats, Chia Seeds, Peanut Butter, mixed Seed' });
+    const text = receiptText(o);
+    expect(text).toBe([
+      'Thank you for visiting Bowl Sowl, Saswati! 🥣',
+      `Order ${o.id}`,
+      '',
+      '1 × Classic Oats – ₹99.00',
+      '2 × OG Protein Oats – ₹258.00',
+      '',
+      'Total (3 items): ₹357.00 (Cash)',
+      'Cash given ₹500.00 · Change ₹143.00',
+      'Healthy Bites ♥ Happy Souls',
+    ].join('\n'));
+    expect(text).not.toMatch(/Chia|Musli/);
+    // orders saved before this fix ("Name (description)") use the menu name
+    const legacy = { ...o, items: [{ ...o.items[0], name: 'Classic Oats (Overnight Soaked Oats, Chia Seeds)', variant: undefined }] };
+    expect(receiptText(legacy, new Map([['co', 'Classic Oats']]))).toContain('1 × Classic Oats – ₹99.00');
   });
 });

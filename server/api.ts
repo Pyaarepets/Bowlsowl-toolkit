@@ -226,7 +226,7 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
         if (qty > MAX_QTY) return fail(400, `Quantity must be 1–${MAX_QTY}`);
         const line = new Decimal(it.price).mul(qty); // price always from the published menu
         total = total.add(line);
-        items.push({ id, name: it.name + (it.variant ? ` (${it.variant})` : ''), price: it.price, qty, lineTotal: line.toFixed(2) });
+        items.push({ id, name: it.name, ...(it.variant ? { variant: it.variant } : {}), price: it.price, qty, lineTotal: line.toFixed(2) });
       }
       // Returning customer: reuse the saved name when staff didn't type one.
       let name = clean(r.name, 60) || undefined;

@@ -34,7 +34,10 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
 
 export interface OrderLine {
   id: string;
+  /** Item name only (what the customer sees). */
   name: string;
+  /** Recipe variant / description – internal, never on the customer's receipt. */
+  variant?: string;
   price: string;
   qty: number;
   lineTotal: string;
@@ -143,4 +146,28 @@ export function cashSuggestions(total: string): string[] {
   for (const step of [10, 50, 100, 500]) out.add(Math.ceil(t / step) * step);
   for (const note of [100, 200, 500, 1000, 2000]) if (note >= t) out.add(note);
   return [...out].filter((x) => x >= t).sort((a, b) => a - b).slice(0, 6).map((x) => (Number.isInteger(x) ? String(x) : x.toFixed(2)));
+}
+
+/**
+ * Item name for the customer's receipt – never the variant / ingredient description.
+ * `names` (menu id → current item name) also cleans up orders saved before names and variants were kept apart.
+ */
+export function receiptItemName(l: OrderLine, names?: Map<string, string>): string {
+  return names?.get(l.id) ?? l.name;
+}
+
+/** WhatsApp receipt: items with quantity and amount, total – no ingredients. */
+export function receiptText(o: Order, names?: Map<string, string>): string {
+  const count = o.items.reduce((a, l) => a + l.qty, 0);
+  const lines = o.items.map((l) => `${l.qty} × ${receiptItemName(l, names)} – ₹${l.lineTotal}`).join('\n');
+  return [
+    `Thank you for visiting Bowl Sowl${o.customer.name ? `, ${o.customer.name}` : ''}! 🥣`,
+    `Order ${o.id}`,
+    '',
+    lines,
+    '',
+    `Total (${count} item${count === 1 ? '' : 's'}): ₹${o.total} (${o.method === 'cash' ? 'Cash' : 'UPI'})`,
+    ...(o.cashGiven ? [`Cash given ₹${o.cashGiven} · Change ₹${o.change}`] : []),
+    'Healthy Bites ♥ Happy Souls',
+  ].join('\n');
 }
