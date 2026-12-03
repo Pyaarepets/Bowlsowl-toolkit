@@ -43,3 +43,21 @@ describe('automatic cloud backup', () => {
     expect((await call('PUT', '/admin/backup/costing', { deviceId: 'phoneaaaa1', backup: { app: 'other' } })).status).toBe(400);
   });
 });
+
+describe('shared costing data (all phones in step)', () => {
+  const put = (dev: string, n: number, baseVersion: number, force = false) => call('PUT', '/admin/backup/costing/main', { deviceId: dev, device: dev, backup: backup(n), baseVersion, force, sig: 's' + n });
+  it('saves versions, refuses a stale save, never stores an empty app', async () => {
+    expect((await call('GET', '/admin/backup/costing/main/meta')).data.meta).toBeNull();
+    expect((await put('phoneaaaa1', 22, 0)).data.meta).toMatchObject({ version: 1, ingredients: 22, sig: 's22' });
+    const stale = await put('phonebbbb2', 3, 0);
+    expect(stale.status).toBe(409);
+    expect(stale.data).toMatchObject({ code: 'STALE', meta: { version: 1, ingredients: 22 } });
+    expect((await call('GET', '/admin/backup/costing/main')).data.backup.ingredients.length).toBe(22);
+    expect((await put('phonebbbb2', 23, 1)).data.meta.version).toBe(2);
+    expect((await put('phoneaaaa1', 0, 2)).status).toBe(400);
+    expect((await put('phonebbbb2', 5, 0, true)).data.meta.version).toBe(3); // explicit "keep this phone's data"
+    // every save is also kept in that phone's history
+    expect((await call('GET', '/admin/backup/costing/phoneaaaa1/latest')).data.backup.ingredients.length).toBe(22);
+    expect((await call('GET', '/admin/backup/costing/main', undefined, null)).status).toBe(401);
+  });
+});

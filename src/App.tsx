@@ -18,8 +18,8 @@ import { useAutoSalesSync } from './lib/useStock';
 import { UpdateBanner } from './components/PwaPrompts';
 import { OwnerLock } from './components/OnlineOrdering';
 import { useAutoPublishMenu, useOwnerAccess } from './lib/ownerSync';
-import { useAutoCloudBackup } from './lib/cloudBackup';
-import { CloudRestoreBanner } from './components/CloudBackup';
+import { useCostingSync } from './lib/costingSync';
+import { SyncBanner } from './components/SyncBanner';
 
 const NAV = [
   ['counter', 'Counter', 'orders'],
@@ -38,7 +38,7 @@ export default function App() {
   const data = useData();
   const access = useOwnerAccess();
   useAutoPublishMenu(data, access.loggedIn);
-  useAutoCloudBackup(data, access.loggedIn);
+  useCostingSync(data, access.loggedIn);
   useAutoSalesSync(data, access.loggedIn);
 
   if (access.locked && access.server === 'checking') return <div className="empty">Loading…</div>;
@@ -83,7 +83,7 @@ export default function App() {
         </div>
       </header>
       <main>
-        {['dashboard', 'ingredients', 'inventory', 'recipes', 'reports', 'settings'].includes(section) && <CloudRestoreBanner data={data} />}
+        {section !== 'counter' && <SyncBanner />}
         {page}
       </main>
       <UpdateBanner />

@@ -2,52 +2,22 @@ import { useEffect, useState } from 'react';
 import { ownerToken } from '../lib/api';
 import { deviceId, listCloudBackups, restoreCloudBackup, useCloudBackupState, type DeviceBackups } from '../lib/cloudBackup';
 import { fmtDate, fmtDateTime } from '../lib/csv';
+import { syncNow, useSyncState } from '../lib/costingSync';
 import type { AppData } from '../lib/useData';
 
-const DISMISS = 'bs-cloud-restore-dismissed';
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const describe = (d: DeviceBackups) => `${plural(d.latest.ingredients, 'ingredient')}, ${plural(d.latest.purchases, 'purchase')}, ${plural(d.latest.recipes, 'recipe')} · saved ${fmtDateTime(d.latest.savedAt)}${d.latest.device ? ` · ${d.latest.device}` : ''}`;
-
-/** Shown when this phone's costing data is empty but a cloud copy exists. */
-export function CloudRestoreBanner({ data }: { data: AppData }) {
-  const empty = !data.loading && data.ingredients.length === 0 && data.recipes.length === 0;
-  const [found, setFound] = useState<DeviceBackups | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [hidden, setHidden] = useState(() => { try { return !!sessionStorage.getItem(DISMISS); } catch { return false; } });
-  useEffect(() => {
-    if (!empty || !ownerToken.get() || hidden) return;
-    listCloudBackups().then((ds) => setFound(ds.find((d) => d.latest.ingredients || d.latest.recipes) ?? null)).catch(() => undefined);
-  }, [empty, hidden]);
-  if (!empty || !found || hidden) return null;
-  const restore = async () => {
-    setBusy(true); setErr('');
-    try { await restoreCloudBackup(found.deviceId, 'latest'); } catch (e) { setErr((e as Error).message); }
-    setBusy(false);
-  };
-  return (
-    <div className="alert info" role="status">
-      <b>Your data is safe in the cloud backup.</b> This phone has no ingredients or recipes, but a backup was found:
-      <div style={{ margin: '6px 0' }}>{describe(found)}</div>
-      <div className="row">
-        <button className="btn primary" disabled={busy} onClick={restore}>{busy ? 'Restoring…' : 'Restore my data'}</button>
-        <a className="btn" href="#/settings">Choose another backup</a>
-        <button className="btn ghost" onClick={() => { try { sessionStorage.setItem(DISMISS, '1'); } catch { /* ignore */ } setHidden(true); }}>Not now</button>
-      </div>
-      {err && <div className="small" style={{ marginTop: 6, color: 'var(--red)' }}>{err}</div>}
-    </div>
-  );
-}
 
 /** Settings card: status of the automatic backup + restore of any phone's copy from any of the last 30 days. */
 export function CloudBackupCard({ data }: { data: AppData }) {
   const st = useCloudBackupState();
+  const sync = useSyncState();
   const [devices, setDevices] = useState<DeviceBackups[] | null>(null);
   const [msg, setMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const me = deviceId();
   const load = () => listCloudBackups().then(setDevices).catch((e) => setMsg({ kind: 'error', text: (e as Error).message }));
-  useEffect(() => { if (ownerToken.get()) load(); }, [st.meta?.savedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ownerToken.get()) load(); }, [st.meta?.savedAt, sync.state]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ownerToken.get()) return null;
 
   const restore = async (d: DeviceBackups, slot: string) => {
@@ -65,10 +35,12 @@ export function CloudBackupCard({ data }: { data: AppData }) {
 
   return (
     <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px dashed var(--line)' }}>
-      <b>Automatic cloud backup</b> <span className="small muted">(costing data, saved online after every change)</span>
+      <b>Same data on all your phones</b> <span className="small muted">(ingredients, recipes, purchases, stock – shared online after every change)</span>
       <div className="small" style={{ marginTop: 4 }}>
-        This phone: {st.state === 'saving' ? 'saving…' : st.state === 'error' ? <span style={{ color: 'var(--red)' }}>not saved – {st.error}</span> : st.meta ? `saved ${fmtDateTime(st.meta.savedAt)} ✓` : data.ingredients.length + data.recipes.length ? 'waiting to save…' : 'nothing to save yet'}
+        {sync.state === 'synced' && sync.meta ? `In step ✓ · last saved ${fmtDateTime(sync.meta.savedAt)}${sync.meta.device ? ` on ${sync.meta.device}` : ''}` : sync.state === 'syncing' ? 'Checking…' : sync.state === 'conflict' || sync.state === 'offer' ? 'Waiting for your choice (see the message at the top)' : sync.state === 'offline' ? <span style={{ color: 'var(--red)' }}>Not in step – {sync.error}</span> : 'Not shared yet'}
+        {' '}<button className="btn ghost sm" onClick={() => void syncNow()}>Check now</button>
       </div>
+      <div className="small muted" style={{ marginTop: 8 }}>Cloud history – every phone's copy, one per day:</div>
       {devices && devices.length > 0 && (
         <div style={{ marginTop: 8 }}>
           {devices.map((d) => (

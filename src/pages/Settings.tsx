@@ -48,7 +48,7 @@ export default function SettingsPage({ data, server }: { data: AppData; server: 
   return (
     <>
       <div className="page-head">
-        <div><h1>Settings & Backup</h1><div className="sub">Costing data is stored on this phone and copied automatically to your PIN-protected cloud backup.</div></div>
+        <div><h1>Settings & Backup</h1><div className="sub">Your phones share the same ingredients, recipes, purchases and stock (saved online, PIN-protected). Each phone also keeps a copy so it works offline.</div></div>
       </div>
       {msg && <div className={'alert ' + msg.kind}>{msg.text}</div>}
       <div className="grid grid-2">

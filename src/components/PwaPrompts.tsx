@@ -67,7 +67,7 @@ export function InstallCard() {
           <li>Tap the <b>⋮</b> menu → <b>Install app</b> (or <b>Add to Home screen</b>).</li>
         </ol>
       )}
-      <p className="small muted" style={{ marginBottom: 0 }}>Your data stays on this device only. Use Backup to move it between phone and laptop.</p>
+      <p className="small muted" style={{ marginBottom: 0 }}>Log in with the owner PIN and your ingredients and recipes appear here automatically – every phone shares the same data.</p>
     </div>
   );
 }
