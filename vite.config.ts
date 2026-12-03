@@ -15,7 +15,7 @@ export default defineConfig({
         id: './',
         name: 'Bowl Sowl – Recipe Costing',
         short_name: 'Bowl Sowl',
-        description: 'Ingredient prices, recipe costs and margins for Bowl Sowl. Healthy Bites ♥ Happy Souls.',
+        description: 'Ingredient prices, recipe costs and margins for Bowl Sowl. Healthy Khao ❤️ Mood Banao 😋',
         start_url: './#/',
         scope: './',
         display: 'standalone',

@@ -30,7 +30,7 @@ function Receipt({ o, onClose }: { o: Order; onClose: () => void }) {
         {o.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {receiptItemName(l, names)} @ {money(new Decimal(l.price))}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
         <div className="kv big"><span>Total</span><span className="v">{money(new Decimal(o.total))}</span></div>
         <div className="kv"><span>Payment</span><span>{o.method === 'cash' ? 'Cash' : `UPI to ${o.upiId}`} · {STATUS_LABEL[o.status]}</span></div>
-        <p className="small muted" style={{ textAlign: 'center' }}>Healthy Bites ♥ Happy Souls</p>
+        <p className="small muted" style={{ textAlign: 'center' }}>Healthy Khao ❤️ Mood Banao 😋</p>
       </div>
     </Modal>
   );

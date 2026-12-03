@@ -168,6 +168,6 @@ export function receiptText(o: Order, names?: Map<string, string>): string {
     '',
     `Total (${count} item${count === 1 ? '' : 's'}): ₹${o.total} (${o.method === 'cash' ? 'Cash' : 'UPI'})`,
     ...(o.cashGiven ? [`Cash given ₹${o.cashGiven} · Change ₹${o.change}`] : []),
-    'Healthy Bites ♥ Happy Souls',
+    'Healthy Khao ❤️ Mood Banao 😋',
   ].join('\n');
 }

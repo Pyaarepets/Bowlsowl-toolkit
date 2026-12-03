@@ -31,7 +31,7 @@ const BASE = import.meta.env.BASE_URL;
 
 /** Full "Bowl Sowl" wordmark with tagline (from the brand logo). */
 export function Wordmark({ height = 48 }: { height?: number }) {
-  return <img src={`${BASE}brand/wordmark.png`} alt="Bowl Sowl – Healthy Bites, Happy Souls" height={height} style={{ height, width: 'auto', display: 'block' }} />;
+  return <img src={`${BASE}brand/wordmark.png`} alt="Bowl Sowl – Healthy Khao, Mood Banao" height={height} style={{ height, width: 'auto', display: 'block' }} />;
 }
 
 /** Square bowl mark (app icon). */

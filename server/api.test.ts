@@ -215,7 +215,7 @@ describe('WhatsApp receipt', () => {
       '',
       'Total (3 items): ₹357.00 (Cash)',
       'Cash given ₹500.00 · Change ₹143.00',
-      'Healthy Bites ♥ Happy Souls',
+      'Healthy Khao ❤️ Mood Banao 😋',
     ].join('\n'));
     expect(text).not.toMatch(/Chia|Musli/);
     // orders saved before this fix ("Name (description)") use the menu name
