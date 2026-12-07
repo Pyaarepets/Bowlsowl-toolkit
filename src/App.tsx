@@ -50,7 +50,7 @@ export default function App() {
 
   let page;
   if (data.loading) page = <div className="empty">Loading your kitchen…</div>;
-  else if (section === 'counter') page = access.loggedIn ? <Counter /> : <Sales data={data} server={access.server} />;
+  else if (section === 'counter') page = access.loggedIn ? <Counter key={id === 'for' ? action : ''} forPhone={id === 'for' && action && /^\d{10}$/.test(action) ? action : undefined} /> : <Sales data={data} server={access.server} />;
   else if (section === 'sales') page = <Sales data={data} server={access.server} />;
   else if (section === 'ingredients' && id) page = <IngredientDetail id={id} data={data} />;
   else if (section === 'ingredients') page = <Ingredients data={data} />;

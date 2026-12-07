@@ -87,6 +87,40 @@ export interface CreateOrderRequest {
 /* ---------------- helpers (shared client/server) ---------------- */
 
 /** Indian mobile number → 10 digits, or null. Accepts +91, 0 prefix, spaces, dashes. */
+/**
+ * Saved customers matching what staff typed in the number or name box (for the counter's pick list).
+ * Digits match anywhere in the number (+91 / spaces ignored); letters match the start of any word in the name.
+ * Best matches first, then regulars (most visits), then most recent.
+ */
+export function matchCustomers<C extends { phone: string; name?: string; visits: number; lastVisit: number }>(list: C[], query: string, limit = 6): C[] {
+  const q = String(query ?? '').trim().toLowerCase();
+  if (!q) return [];
+  let digits = q.replace(/[\s\-().+]/g, '');
+  const byNumber = /^\d+$/.test(digits);
+  if (byNumber) {
+    if (digits.length > 10 && digits.startsWith('91')) digits = digits.slice(2);
+    if (digits.length < 3) return [];
+  } else if (q.length < 2) return [];
+  const words = q.split(/\s+/);
+  const scored: { c: C; s: number }[] = [];
+  for (const c of list) {
+    let s = -1;
+    if (byNumber) {
+      if (c.phone.startsWith(digits)) s = 2;
+      else if (c.phone.includes(digits)) s = 1;
+    } else {
+      const name = (c.name ?? '').toLowerCase();
+      const parts = name.split(/\s+/).filter(Boolean);
+      if (name && words.every((w) => parts.some((p) => p.startsWith(w)))) s = name.startsWith(q) ? 2 : 1;
+    }
+    if (s >= 0) scored.push({ c, s });
+  }
+  return scored
+    .sort((a, b) => b.s - a.s || b.c.visits - a.c.visits || b.c.lastVisit - a.c.lastVisit)
+    .slice(0, limit)
+    .map((x) => x.c);
+}
+
 export function normalizePhone(input: string): string | null {
   let d = String(input ?? '').replace(/[\s\-().]/g, '');
   if (d.startsWith('+91')) d = d.slice(3);

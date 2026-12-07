@@ -3,7 +3,8 @@ import { Qr } from '../components/Qr';
 import { Icon } from '../components/Icon';
 import { ApiError, api, type OrderWithUpi } from '../lib/api';
 import { Decimal, money } from '../lib/decimal';
-import { MAX_QTY, cashChange, cashSuggestions, normalizePhone, receiptItemName, receiptText, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
+import { go } from '../lib/route';
+import { MAX_QTY, cashChange, matchCustomers, cashSuggestions, normalizePhone, receiptItemName, receiptText, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
 
 type Step = 'items' | 'customer' | 'cash' | 'qr' | 'done';
 
@@ -16,13 +17,14 @@ export function waReceipt(o: Order, names?: Map<string, string>) {
   return `https://wa.me/91${o.customer.phone}?text=${encodeURIComponent(receiptText(o, names))}`;
 }
 
-export default function Counter() {
+/** `forPhone`: start a new order for this saved customer (from Sales → Orders / Customers). */
+export default function Counter({ forPhone }: { forPhone?: string } = {}) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [menuErr, setMenuErr] = useState('');
   const [cat, setCat] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
   const [step, setStep] = useState<Step>('items');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(forPhone ?? '');
   const [walkIn, setWalkIn] = useState(false);
   const [name, setName] = useState('');
   const [known, setKnown] = useState<Customer | null | 'new'>(null);
@@ -32,6 +34,14 @@ export default function Counter() {
   const [busy, setBusy] = useState(false);
   const [given, setGiven] = useState('');
   const [err, setErr] = useState('');
+  const [saved, setSaved] = useState<Customer[]>([]);
+  const [lookIn, setLookIn] = useState<'phone' | 'name' | null>(null);
+
+  // Saved customers for the pick list (refreshed whenever the details screen opens).
+  const loadSaved = useCallback(() => { api.customers().then((r) => setSaved(r.customers)).catch(() => {}); }, []);
+  useEffect(() => { if (step === 'customer') loadSaved(); }, [step, loadSaved]);
+  // Opened from Sales for a customer: their details are filled in, just pick the items.
+  useEffect(() => { if (forPhone) { setPhone(forPhone); setWalkIn(false); } }, [forPhone]);
 
   const loadMenu = useCallback(() => {
     setMenuErr('');
@@ -69,8 +79,9 @@ export default function Counter() {
   }, [phone10]);
 
   const reset = () => {
-    setCart({}); setPhone(''); setName(''); setWalkIn(false); setKnown(null); setOrder(null); setErr(''); setGiven(''); setStep('items');
+    setCart({}); setPhone(''); setName(''); setWalkIn(false); setKnown(null); setOrder(null); setErr(''); setGiven(''); setStep('items'); setLookIn(null);
     loadPending();
+    if (forPhone) go('counter');
   };
 
   const place = async (method: PaymentMethod) => {
@@ -114,6 +125,25 @@ export default function Counter() {
     } catch (e) {
       setErr((e as ApiError).message);
     }
+  };
+
+  /** Saved customers matching the typed number or name – tap one to fill in both. */
+  const pickList = (query: string) => {
+    // Typing a name in the number box also works.
+    const found = matchCustomers(saved, query);
+    if (!found.length) return null;
+    return (
+      <div className="cust-pick" role="listbox" aria-label="Saved customers">
+        {found.map((c) => (
+          <button key={c.phone} type="button" role="option" aria-selected={false} className="cust-pick-row"
+            onClick={() => { setPhone(c.phone); setName(c.name ?? ''); setLookIn(null); setErr(''); }}>
+            <b>{c.name || 'No name saved'}</b>
+            <span>{c.phone.slice(0, 5)} {c.phone.slice(5)}</span>
+            <small>{c.visits} visit{c.visits === 1 ? '' : 's'} · last {daysAgo(c.lastVisit)}</small>
+          </button>
+        ))}
+      </div>
+    );
   };
 
   /* ---------------- screens ---------------- */
@@ -210,8 +240,10 @@ export default function Counter() {
             <>
               <label className="field">
                 <span>Customer mobile number</span>
-                <input className="pos-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="off" placeholder="98765 43210" autoFocus aria-label="Customer mobile number" />
+                <input className="pos-phone" value={phone} onChange={(e) => { setPhone(e.target.value); setLookIn('phone'); }} onFocus={() => setLookIn('phone')} inputMode="tel" autoComplete="off" placeholder="Number or name" autoFocus={!phone} aria-label="Customer mobile number" />
               </label>
+              {lookIn === 'phone' && !phone10 && pickList(phone)}
+              {phone10 && known && known !== 'new' && <button type="button" className="btn ghost sm" onClick={() => { setPhone(''); setName(''); setLookIn('phone'); }}>Different customer</button>}
               {phone10 && known === 'new' && <div className="cust-chip new">🎉 New customer</div>}
               {phone10 && known && known !== 'new' && (
                 <div className="cust-chip">
@@ -220,8 +252,9 @@ export default function Counter() {
               )}
               <label className="field" style={{ marginTop: 10 }}>
                 <span>Name (optional)</span>
-                <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" placeholder="Customer name" aria-label="Customer name" />
+                <input value={name} onChange={(e) => { setName(e.target.value); setLookIn('name'); }} onFocus={() => setLookIn('name')} autoComplete="off" placeholder="Customer name" aria-label="Customer name" />
               </label>
+              {lookIn === 'name' && !phone10 && pickList(name)}
               <button className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => { setWalkIn(true); setPhone(''); }}>No number (walk-in)</button>
             </>
           ) : (
@@ -246,6 +279,13 @@ export default function Counter() {
         <div className="actions"><button className="btn sm" onClick={() => { loadMenu(); loadPending(); }}>↻ Refresh</button></div>
       </div>
       {pendingBar}
+      {forPhone && step === 'items' && (
+        <div className="alert" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span>🧾 New order for <b>{known && known !== 'new' && known.name ? known.name : forPhone}</b>{known && known !== 'new' && known.name ? ` · ${forPhone}` : ''} – tap the items.</span>
+          <span className="spacer" />
+          <button className="btn ghost sm" onClick={() => { setPhone(''); setName(''); go('counter'); }}>Not them</button>
+        </div>
+      )}
       {showPending && step === 'items' && pending.map((o) => (
         <div key={o.id} className="order-card" style={{ marginBottom: 8 }}>
           <div className="row"><b>{o.id}</b><span className="badge amber">Waiting for UPI</span><span className="spacer" /><b>{money(new Decimal(o.total))}</b></div>

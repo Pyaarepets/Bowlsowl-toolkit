@@ -80,8 +80,18 @@ await counter.getByRole('button', { name: '+ New order' }).click();
 // 2) same customer again, cash
 await counter.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
 await counter.locator('.pos-cart .btn.primary').click();
-await counter.getByLabel('Customer mobile number').fill('9876543210');
+await counter.getByLabel('Customer name').fill('riy');
+await counter.getByRole('listbox', { name: 'Saved customers' }).waitFor();
+const pick = counter.getByRole('option').first();
+ok((await pick.innerText()).includes('Riya') && (await pick.innerText()).includes('98765 43210'), 'typing "riy" in the name box shows Riya · 98765 43210 in the pick list');
+await shot(counter, 'pos-pick-list');
+await pick.click();
+ok((await counter.getByLabel('Customer mobile number').inputValue()) === '9876543210', 'tapping Riya fills in her number – no need to ask again');
 await counter.locator('.cust-chip').filter({ hasText: 'visit #2' }).waitFor();
+await counter.getByRole('button', { name: 'Different customer' }).click();
+await counter.getByLabel('Customer mobile number').fill('43210');
+await counter.getByRole('option', { name: /Riya/ }).click();
+ok(true, 'searching by the last digits of the number also finds Riya');
 ok((await counter.locator('.cust-chip').innerText()).includes('Riya'), 'returning customer recognised: "Riya · visit #2"');
 ok((await counter.getByLabel('Customer name').inputValue()) === 'Riya', 'name pre-filled for returning customer');
 await shot(counter, 'pos-customer');
@@ -152,6 +162,18 @@ ok((await owner.locator('tbody tr').count()) === 3, 'test order deleted from Sal
 await owner.getByRole('button', { name: 'Overview', exact: true }).click();
 await owner.locator('.metric', { hasText: 'Sales' }).first().getByText('₹416.00').waitFor();
 ok(true, 'sales updated after delete: ₹535 → ₹416');
+
+// "+ Order" next to a customer opens the counter with their details filled in
+await owner.getByRole('button', { name: 'Customers', exact: true }).click();
+await owner.getByRole('link', { name: 'New order for Riya' }).click();
+await owner.getByText('New order for').waitFor();
+ok((await owner.locator('.alert', { hasText: 'New order for' }).innerText()).includes('Riya'), 'Sales → Customers → "+ Order" opens the counter for Riya');
+await owner.getByRole('button', { name: 'Add Chocolate Banana Oats' }).click();
+await owner.locator('.pos-cart .btn.primary').click();
+ok((await owner.getByLabel('Customer mobile number').inputValue()) === '9876543210' && (await owner.getByLabel('Customer name').inputValue()) === 'Riya', 'her number and name are already filled in on the details screen');
+await owner.goto(BASE + '#/sales');
+await owner.getByRole('button', { name: 'Orders', exact: true }).click();
+ok((await owner.getByRole('link', { name: 'New order for Riya' }).count()) >= 1, 'Sales → Orders also has "+ Order" next to the customer');
 
 ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();

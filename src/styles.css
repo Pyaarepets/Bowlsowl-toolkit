@@ -432,3 +432,9 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .cash-change.short { background: var(--red-bg); border-color: var(--red-bg); }
 .cash-change.short span, .cash-change.short b { color: var(--red); }
 .cash-change.done b { font-size: 1.6rem; }
+.cust-pick { margin-top: 6px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--white); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.cust-pick-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; font: inherit; color: inherit; cursor: pointer; }
+.cust-pick-row:last-child { border-bottom: 0; }
+.cust-pick-row:hover, .cust-pick-row:focus-visible { background: var(--green-50); }
+.cust-pick-row span { font-variant-numeric: tabular-nums; }
+.cust-pick-row small { grid-column: 1 / -1; color: var(--muted); }

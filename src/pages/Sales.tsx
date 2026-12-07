@@ -236,7 +236,7 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
                       {visibleOrders.map((o) => (
                         <tr key={o.id}>
                           <td className="small nowrap">{shortTime(o.paidAt ?? o.createdAt)}<div className="muted">{o.id}</div></td>
-                          <td>{o.customer.name || (o.customer.phone ? '' : 'Walk-in')}{o.customer.phone && <div className="small"><a href={`tel:+91${o.customer.phone}`}>{o.customer.phone}</a></div>}{o.visitNo ? <div className="small muted">{o.visitNo === 1 ? 'new' : `visit #${o.visitNo}`}</div> : null}</td>
+                          <td>{o.customer.name || (o.customer.phone ? '' : 'Walk-in')}{o.customer.phone && <div className="small"><a href={`tel:+91${o.customer.phone}`}>{o.customer.phone}</a></div>}{o.customer.phone && loggedIn && <a className="btn sm" style={{ marginTop: 4 }} href={`#/counter/for/${o.customer.phone}`} aria-label={`New order for ${o.customer.name || o.customer.phone}`}>+ Order</a>}{o.visitNo ? <div className="small muted">{o.visitNo === 1 ? 'new' : `visit #${o.visitNo}`}</div> : null}</td>
                           <td className="small">{o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}</td>
                           <td className="num"><b>{money(new Decimal(o.total))}</b></td>
                           <td>
@@ -280,7 +280,7 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
                     <tbody>
                       {custList.map((c) => (
                         <tr key={c.phone}>
-                          <td><b>{c.name || '—'}</b> {c.visits >= 2 && <span className="badge green">Repeat</span>}<div className="small"><a href={`tel:+91${c.phone}`}>{c.phone}</a></div></td>
+                          <td><b>{c.name || '—'}</b> {c.visits >= 2 && <span className="badge green">Repeat</span>}<div className="small"><a href={`tel:+91${c.phone}`}>{c.phone}</a></div>{loggedIn && <a className="btn sm" style={{ marginTop: 4 }} href={`#/counter/for/${c.phone}`} aria-label={`New order for ${c.name || c.phone}`}>+ Order</a>}</td>
                           <td className="num"><b>{c.visits}</b></td>
                           <td className="num">{monthCounts.get(c.phone) ?? 0}</td>
                           <td className="num">{money(new Decimal(c.spent))}</td>
