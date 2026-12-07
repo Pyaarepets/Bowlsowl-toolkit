@@ -80,6 +80,15 @@ await counter.getByRole('button', { name: '+ New order' }).click();
 // 2) same customer again, cash
 await counter.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
 await counter.locator('.pos-cart .btn.primary').click();
+ok((await counter.getByLabel('Customer mobile number').getAttribute('inputmode')) === 'text', 'number/name box opens the full letter keyboard');
+await counter.getByRole('button', { name: 'Number keypad' }).click();
+ok((await counter.getByLabel('Customer mobile number').getAttribute('inputmode')) === 'tel', '"123" switches the box to the number keypad');
+await counter.getByRole('button', { name: 'Letter keyboard' }).click();
+await counter.getByLabel('Customer mobile number').fill('riy');
+await counter.getByRole('option', { name: /Riya/ }).waitFor();
+ok(true, 'typing a name in the number box also finds Riya');
+await shot(counter, 'pos-name-in-number-box');
+await counter.getByLabel('Customer mobile number').fill('');
 await counter.getByLabel('Customer name').fill('riy');
 await counter.getByRole('listbox', { name: 'Saved customers' }).waitFor();
 const pick = counter.getByRole('option').first();
@@ -166,8 +175,8 @@ ok(true, 'sales updated after delete: ₹535 → ₹416');
 // "+ Order" next to a customer opens the counter with their details filled in
 await owner.getByRole('button', { name: 'Customers', exact: true }).click();
 await owner.getByRole('link', { name: 'New order for Riya' }).click();
-await owner.getByText('New order for').waitFor();
-ok((await owner.locator('.alert', { hasText: 'New order for' }).innerText()).includes('Riya'), 'Sales → Customers → "+ Order" opens the counter for Riya');
+await owner.locator('.alert', { hasText: 'New order for' }).filter({ hasText: 'Riya' }).waitFor();
+ok(true, 'Sales → Customers → "+ Order" opens the counter for Riya');
 await owner.getByRole('button', { name: 'Add Chocolate Banana Oats' }).click();
 await owner.locator('.pos-cart .btn.primary').click();
 ok((await owner.getByLabel('Customer mobile number').inputValue()) === '9876543210' && (await owner.getByLabel('Customer name').inputValue()) === 'Riya', 'her number and name are already filled in on the details screen');

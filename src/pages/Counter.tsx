@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Qr } from '../components/Qr';
 import { Icon } from '../components/Icon';
 import { ApiError, api, type OrderWithUpi } from '../lib/api';
@@ -36,6 +36,15 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState<Customer[]>([]);
   const [lookIn, setLookIn] = useState<'phone' | 'name' | null>(null);
+  // Keyboard for the number/name box: letters by default (search by name), 123 for typing a number quickly.
+  const [kb, setKb] = useState<'text' | 'tel'>('text');
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const switchKb = () => {
+    setKb((k) => (k === 'text' ? 'tel' : 'text'));
+    // Re-focus so the phone shows the other keyboard straight away.
+    const el = phoneRef.current;
+    if (el) { el.blur(); setTimeout(() => el.focus(), 30); }
+  };
 
   // Saved customers for the pick list (refreshed whenever the details screen opens).
   const loadSaved = useCallback(() => { api.customers().then((r) => setSaved(r.customers)).catch(() => {}); }, []);
@@ -239,8 +248,11 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
           {!walkIn ? (
             <>
               <label className="field">
-                <span>Customer mobile number</span>
-                <input className="pos-phone" value={phone} onChange={(e) => { setPhone(e.target.value); setLookIn('phone'); }} onFocus={() => setLookIn('phone')} inputMode="tel" autoComplete="off" placeholder="Number or name" autoFocus={!phone} aria-label="Customer mobile number" />
+                <span>Mobile number or name</span>
+                <div className="kb-wrap">
+                  <input ref={phoneRef} className="pos-phone" value={phone} onChange={(e) => { setPhone(e.target.value); setLookIn('phone'); }} onFocus={() => setLookIn('phone')} type="text" inputMode={kb} autoComplete="off" autoCorrect="off" autoCapitalize="words" spellCheck={false} enterKeyHint="search" placeholder="Number or name" autoFocus={!phone} aria-label="Customer mobile number" />
+                  <button type="button" className="kb-switch" onMouseDown={(e) => e.preventDefault()} onClick={switchKb} aria-label={kb === 'text' ? 'Number keypad' : 'Letter keyboard'}>{kb === 'text' ? '123' : 'ABC'}</button>
+                </div>
               </label>
               {lookIn === 'phone' && !phone10 && pickList(phone)}
               {phone10 && known && known !== 'new' && <button type="button" className="btn ghost sm" onClick={() => { setPhone(''); setName(''); setLookIn('phone'); }}>Different customer</button>}

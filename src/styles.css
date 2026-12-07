@@ -438,3 +438,6 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .cust-pick-row:hover, .cust-pick-row:focus-visible { background: var(--green-50); }
 .cust-pick-row span { font-variant-numeric: tabular-nums; }
 .cust-pick-row small { grid-column: 1 / -1; color: var(--muted); }
+.kb-wrap { display: flex; gap: 8px; align-items: stretch; }
+.kb-wrap > input { flex: 1; min-width: 0; }
+.kb-switch { flex: none; min-width: 64px; border: 1px solid var(--sand); background: var(--cream-2); color: var(--green-900); border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
