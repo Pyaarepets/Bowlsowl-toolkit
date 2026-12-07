@@ -186,7 +186,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wacWindow: 0,
   defaultRounding: 'end9',
   businessName: 'Bowl Sowl',
-  upiId: '9327382503@ybl',
+  upiId: 'BHARATPE2D0D0P9K5W22344@unitype',
   acceptingOrders: true,
   menuMessage: '',
 };

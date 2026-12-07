@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchCustomers } from './ordering';
+import { buildUpiUri, isValidVpa, matchCustomers } from './ordering';
 
 const c = (phone: string, name: string | undefined, visits: number, lastVisit = 0) => ({ phone, name, visits, lastVisit });
 const list = [
@@ -33,5 +33,15 @@ describe('counter customer search', () => {
     expect(matchCustomers(list, 'a')).toEqual([]);
     expect(matchCustomers(list, '9', 2)).toEqual([]);
     expect(matchCustomers(list, '900', 1).length).toBe(1);
+  });
+});
+
+describe('BharatPe business UPI ID', () => {
+  const vpa = 'BHARATPE2D0D0P9K5W22344@unitype';
+  it('is accepted in Settings', () => expect(isValidVpa(vpa)).toBe(true));
+  it('goes into the payment QR with the order amount filled in', () => {
+    expect(buildUpiUri({ upiId: vpa, payeeName: 'Bowl Sowl', amount: '198.00', note: 'Bowl Sowl BS-12' })).toBe(
+      'upi://pay?pa=BHARATPE2D0D0P9K5W22344@unitype&pn=Bowl%20Sowl&am=198.00&cu=INR&tn=Bowl%20Sowl%20BS-12',
+    );
   });
 });
