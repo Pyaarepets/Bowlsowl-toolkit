@@ -10,7 +10,7 @@ export function useRoute(): string[] {
   useEffect(() => {
     const on = () => {
       setRoute(parseHash());
-      window.scrollTo(0, 0);
+      scrollToTop();
     };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
@@ -20,4 +20,11 @@ export function useRoute(): string[] {
 
 export function go(path: string) {
   window.location.hash = '#/' + path.replace(/^\//, '');
+}
+
+/** Scroll the page to the top – on phones the page scrolls inside #root rather than the window. */
+export function scrollToTop(smooth = false) {
+  const opts: ScrollToOptions = { top: 0, behavior: smooth ? 'smooth' : 'auto' };
+  window.scrollTo(opts);
+  document.getElementById('root')?.scrollTo?.(opts);
 }

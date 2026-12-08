@@ -8,7 +8,7 @@ import { recipeNutrition } from '../lib/nutrition';
 import { costRecipe, profit, ROUNDING_LABEL, toPerBowl, type LineResult } from '../lib/costing';
 import { money, parseDec, pct, unitMoney } from '../lib/decimal';
 import { BASE_UNIT, unitLabel, unitsForIng } from '../lib/units';
-import { go } from '../lib/route';
+import { go, scrollToTop } from '../lib/route';
 import { uid } from '../db/db';
 import { ValidationError, saveRecipe } from '../db/repo';
 import type { CostLine, Ingredient, Recipe, RecipeLine, RoundingMode, Unit } from '../types';
@@ -141,7 +141,7 @@ export default function RecipeEditor({ id, data }: { id?: string; data: AppData 
       go('recipes/' + newId);
     } catch (e) {
       setErrors(e instanceof ValidationError ? e.errors : [(e as Error).message]);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTop(true);
     } finally {
       setSaving(false);
     }

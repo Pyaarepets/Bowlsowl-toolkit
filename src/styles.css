@@ -453,3 +453,11 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .order-row-items { font-size: 0.92rem; overflow-wrap: anywhere; }
 .order-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .order-row-actions .spacer { flex: 1; }
+
+/* Phone: the page scrolls inside #root, not the browser window. The browser's own toolbar then never
+   collapses while scrolling, so the bottom menu (Counter · Sales · Costing …) stays fixed at the bottom
+   (iPhone Safari moved a fixed bottom bar up and down with its collapsing toolbar). */
+@media screen and (max-width: 760px) {
+  html, body { height: 100%; overflow: hidden; }
+  #root { height: 100%; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+}

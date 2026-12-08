@@ -187,6 +187,21 @@ await owner.goto(BASE + '#/sales');
 await owner.getByRole('button', { name: 'Orders', exact: true }).click();
 ok((await owner.getByRole('link', { name: 'New order for Riya' }).count()) >= 1, 'Sales → Orders also has "+ Order" next to the customer');
 
+// Bottom menu stays pinned to the bottom while the page scrolls (page scrolls inside #root on phones)
+await owner.goto(BASE + '#/settings');
+await owner.locator('nav.nav').waitFor();
+const navBefore = await owner.locator('nav.nav').boundingBox();
+await owner.mouse.move(195, 400);
+await owner.mouse.wheel(0, 1500);
+await owner.waitForTimeout(400);
+const scrolled = await owner.evaluate(() => ({ root: document.getElementById('root').scrollTop, win: window.scrollY, vh: window.innerHeight }));
+const navAfter = await owner.locator('nav.nav').boundingBox();
+ok(scrolled.root > 200 && scrolled.win === 0, `page scrolls inside the app (scrolled ${Math.round(scrolled.root)}px), the browser window does not`);
+ok(Math.abs(navAfter.y - navBefore.y) < 1 && Math.abs(navAfter.y + navAfter.height - scrolled.vh) < 2, 'bottom menu stays fixed at the bottom of the screen while scrolling');
+await owner.goto(BASE + '#/sales');
+await owner.waitForTimeout(300);
+ok(await owner.evaluate(() => document.getElementById('root').scrollTop) === 0, 'opening another page starts at the top');
+
 ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
 console.log('\nAll counter e2e checks passed.');

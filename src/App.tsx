@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import { Icon, Wordmark } from './components/Icon';
-import { useRoute } from './lib/route';
+import { go, useRoute } from './lib/route';
 import { useData } from './lib/useData';
 import Dashboard from './pages/Dashboard';
 import Ingredients from './pages/Ingredients';
@@ -40,13 +41,17 @@ export default function App() {
   useAutoPublishMenu(data, access.loggedIn);
   useCostingSync(data, access.loggedIn);
   useAutoSalesSync(data, access.loggedIn);
+  // A counter phone opens on Counter. Pin that address, so it stays on Counter (mid-order too)
+  // when synced recipes arrive later.
+  const counterHome = (route[0] === 'home' || route[0] === '') && !access.locked && access.loggedIn && !data.loading && data.recipes.length === 0;
+  useEffect(() => { if (counterHome) go('counter'); }, [counterHome]);
 
   if (access.locked && access.server === 'checking') return <div className="empty">Loading…</div>;
   if (access.locked) return <OwnerLock />;
 
   // Opening screen: the counter phone (logged in, no recipes of its own) starts on Counter.
   let [section, id, action] = route;
-  if (section === 'home' || section === '') section = access.loggedIn && !data.loading && data.recipes.length === 0 ? 'counter' : 'dashboard';
+  if (section === 'home' || section === '') section = counterHome ? 'counter' : 'dashboard';
 
   let page;
   if (data.loading) page = <div className="empty">Loading your kitchen…</div>;

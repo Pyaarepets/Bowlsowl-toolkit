@@ -43,7 +43,11 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
     setKb((k) => (k === 'text' ? 'tel' : 'text'));
     // Re-focus so the phone shows the other keyboard straight away.
     const el = phoneRef.current;
-    if (el) { el.blur(); setTimeout(() => el.focus(), 30); }
+    if (el) {
+      el.blur();
+      // …unless staff already tapped another box in the meantime.
+      setTimeout(() => { const a = document.activeElement; if (!a || a === document.body || a === el) el.focus(); }, 30);
+    }
   };
 
   // Saved customers for the pick list (refreshed whenever the details screen opens).
