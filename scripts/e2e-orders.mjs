@@ -155,7 +155,10 @@ ok(/Repeat this month\s*1/i.test(overview) && /Customers\s*1/i.test(overview), '
 ok(/Gross profit/i.test(overview), 'gross profit estimated from recipe costs');
 await shot(owner, 'sales-overview');
 await owner.getByRole('button', { name: 'Orders', exact: true }).click();
-ok((await owner.locator('tbody tr').count()) === 4, 'orders list: 4 orders (incl. cancelled)');
+ok((await owner.locator('.order-row').count()) === 4, 'orders list: 4 orders (incl. cancelled)');
+const fits = await owner.evaluate(() => [...document.querySelectorAll('.order-row')].every((r) => r.getBoundingClientRect().right <= window.innerWidth) && document.documentElement.scrollWidth <= window.innerWidth);
+ok(fits, 'orders fit the phone screen – totals and buttons fully visible, no sideways scrolling');
+await shot(owner, 'sales-orders');
 await owner.getByRole('button', { name: 'Customers', exact: true }).click();
 const custTxt = await owner.locator('.card').last().innerText();
 ok(custTxt.includes('Riya') && custTxt.includes('9876543210') && custTxt.includes('Repeat'), 'customers list: Riya 9876543210 marked Repeat');
@@ -164,10 +167,10 @@ await shot(owner, 'sales-customers');
 
 // delete the walk-in test order from Sales → Orders
 await owner.getByRole('button', { name: 'Orders', exact: true }).click();
-const walkRow = owner.locator('tbody tr', { hasText: 'Walk-in' });
+const walkRow = owner.locator('.order-row', { hasText: 'Walk-in' });
 await walkRow.getByRole('button', { name: /Delete order/ }).click();
-await owner.locator('tbody tr', { hasText: 'Walk-in' }).waitFor({ state: 'detached' });
-ok((await owner.locator('tbody tr').count()) === 3, 'test order deleted from Sales → Orders');
+await owner.locator('.order-row', { hasText: 'Walk-in' }).waitFor({ state: 'detached' });
+ok((await owner.locator('.order-row').count()) === 3, 'test order deleted from Sales → Orders');
 await owner.getByRole('button', { name: 'Overview', exact: true }).click();
 await owner.locator('.metric', { hasText: 'Sales' }).first().getByText('₹416.00').waitFor();
 ok(true, 'sales updated after delete: ₹535 → ₹416');

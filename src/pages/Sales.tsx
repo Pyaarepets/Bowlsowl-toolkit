@@ -229,33 +229,37 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
                 <button className="btn sm" onClick={exportOrders} disabled={!orders.length}><Icon name="download" size={15} /> CSV</button>
               </div>
               {!visibleOrders.length ? <p className="muted">No orders.</p> : (
-                <div className="table-wrap">
-                  <table>
-                    <thead><tr><th>When</th><th>Customer</th><th>Items</th><th className="num">Total</th><th>Payment</th><th /></tr></thead>
-                    <tbody>
-                      {visibleOrders.map((o) => (
-                        <tr key={o.id}>
-                          <td className="small nowrap">{shortTime(o.paidAt ?? o.createdAt)}<div className="muted">{o.id}</div></td>
-                          <td>{o.customer.name || (o.customer.phone ? '' : 'Walk-in')}{o.customer.phone && <div className="small"><a href={`tel:+91${o.customer.phone}`}>{o.customer.phone}</a></div>}{o.customer.phone && loggedIn && <a className="btn sm" style={{ marginTop: 4 }} href={`#/counter/for/${o.customer.phone}`} aria-label={`New order for ${o.customer.name || o.customer.phone}`}>+ Order</a>}{o.visitNo ? <div className="small muted">{o.visitNo === 1 ? 'new' : `visit #${o.visitNo}`}</div> : null}</td>
-                          <td className="small">{o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}</td>
-                          <td className="num"><b>{money(new Decimal(o.total))}</b></td>
-                          <td>
-                            <span className={'badge ' + (o.status === 'paid' ? 'green' : o.status === 'cancelled' ? '' : 'amber')}>{o.status === 'paid' ? (o.method === 'cash' ? 'Cash' : 'UPI') : STATUS_LABEL[o.status]}</span>
-                            {o.status === 'awaiting_payment' && (
-                              <div className="row" style={{ marginTop: 4 }}>
-                                <button className="btn sm" onClick={() => act(o, 'paid')}>Paid</button>
-                                <button className="btn sm ghost danger" onClick={() => act(o, 'cancel')}>Cancel</button>
-                              </div>
-                            )}
-                          </td>
-                          <td className="nowrap">
-                            <button className="btn ghost sm" onClick={() => setReceipt(o)} aria-label="Receipt"><Icon name="print" size={15} /></button>
-                            <button className="btn ghost sm danger" onClick={() => remove(o)} aria-label={`Delete order ${o.id}`}><Icon name="trash" size={15} /></button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="order-list">
+                  {visibleOrders.map((o) => {
+                    const who = o.customer.name || (o.customer.phone ? '' : 'Walk-in');
+                    return (
+                      <div key={o.id} className={'order-row' + (o.status === 'cancelled' ? ' cancelled' : '')}>
+                        <div className="order-row-top">
+                          <div className="order-row-who">
+                            {who && <b>{who}</b>}
+                            {o.customer.phone && <a href={`tel:+91${o.customer.phone}`}>{o.customer.phone}</a>}
+                            {o.visitNo ? <span className={'badge' + (o.visitNo === 1 ? '' : ' green')}>{o.visitNo === 1 ? 'new' : `visit #${o.visitNo}`}</span> : null}
+                          </div>
+                          <b className="order-row-total">{money(new Decimal(o.total))}</b>
+                        </div>
+                        <div className="order-row-items">{o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}</div>
+                        <div className="order-row-meta small muted">{shortTime(o.paidAt ?? o.createdAt)} · {o.id}</div>
+                        <div className="order-row-actions">
+                          <span className={'badge ' + (o.status === 'paid' ? 'green' : o.status === 'cancelled' ? '' : 'amber')}>{o.status === 'paid' ? (o.method === 'cash' ? 'Cash' : 'UPI') : STATUS_LABEL[o.status]}</span>
+                          {o.status === 'awaiting_payment' && (
+                            <>
+                              <button className="btn sm" onClick={() => act(o, 'paid')}>Paid</button>
+                              <button className="btn sm ghost danger" onClick={() => act(o, 'cancel')}>Cancel</button>
+                            </>
+                          )}
+                          <span className="spacer" />
+                          {o.customer.phone && loggedIn && <a className="btn sm" href={`#/counter/for/${o.customer.phone}`} aria-label={`New order for ${o.customer.name || o.customer.phone}`}>+ Order</a>}
+                          <button className="btn ghost sm" onClick={() => setReceipt(o)} aria-label="Receipt"><Icon name="print" size={15} /></button>
+                          <button className="btn ghost sm danger" onClick={() => remove(o)} aria-label={`Delete order ${o.id}`}><Icon name="trash" size={15} /></button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

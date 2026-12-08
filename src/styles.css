@@ -441,3 +441,15 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .kb-wrap { display: flex; gap: 8px; align-items: stretch; }
 .kb-wrap > input { flex: 1; min-width: 0; }
 .kb-switch { flex: none; min-width: 64px; border: 1px solid var(--sand); background: var(--cream-2); color: var(--green-900); border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
+/* Sales → Orders: one card per order, fits a phone screen */
+.order-list { display: flex; flex-direction: column; }
+.order-row { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.order-row:last-child { border-bottom: 0; }
+.order-row.cancelled { opacity: 0.6; }
+.order-row-top { display: flex; align-items: flex-start; gap: 10px; }
+.order-row-who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.order-row-who b { overflow-wrap: anywhere; }
+.order-row-total { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 1.05rem; color: var(--green-900); }
+.order-row-items { font-size: 0.92rem; overflow-wrap: anywhere; }
+.order-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.order-row-actions .spacer { flex: 1; }
