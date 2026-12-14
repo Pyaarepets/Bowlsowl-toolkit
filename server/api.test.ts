@@ -208,7 +208,7 @@ describe('WhatsApp receipt', () => {
     const text = receiptText(o);
     expect(text).toBe([
       'Thank you for visiting Bowl Sowl, Saswati! 🥣',
-      `Order ${o.id}`,
+      `Order #${o.token} (${o.id})`,
       '',
       '1 × Classic Oats – ₹99.00',
       '2 × OG Protein Oats – ₹258.00',
@@ -221,5 +221,76 @@ describe('WhatsApp receipt', () => {
     // orders saved before this fix ("Name (description)") use the menu name
     const legacy = { ...o, items: [{ ...o.items[0], name: 'Classic Oats (Overnight Soaked Oats, Chia Seeds)', variant: undefined }] };
     expect(receiptText(legacy, new Map([['co', 'Classic Oats']]))).toContain('1 × Classic Oats – ₹99.00');
+  });
+});
+
+describe('order queue, notes and order numbers', () => {
+  const queue = async () => (await call('GET', '/admin/queue', undefined, T)).data;
+  const prep = (id: string, step: string) => call('POST', `/admin/orders/${id}/prep`, { prep: step }, T);
+
+  it('every new order gets the next number for the day and joins the queue, oldest first', async () => {
+    const a = (await order({ method: 'cash', note: '  No sugar  ' })).data.order;
+    clock += 60000;
+    const b = (await order({ phone: '', name: 'Walk-in' })).data.order;
+    expect([a.token, b.token]).toEqual([1, 2]);
+    expect(a.note).toBe('No sugar');
+    expect(a.prep).toBe('new');
+    const q = await queue();
+    expect(q.open.map((o: Order) => o.token)).toEqual([1, 2]);
+    expect(q.open[1].upiUri).toMatch(/^upi:\/\/pay/); // unpaid UPI still shows its QR
+    // numbers restart the next day (IST)
+    clock = Date.UTC(2026, 11, 1, 19, 0); // 2 Dec 00:30 IST
+    expect((await order({})).data.order.token).toBe(1);
+  });
+
+  it('new → making → ready → done; done moves to "completed today" and can be undone', async () => {
+    const o = (await order({ method: 'cash' })).data.order;
+    expect((await prep(o.id, 'making')).data.order.prep).toBe('making');
+    expect((await prep(o.id, 'ready')).data.order.prep).toBe('ready');
+    await prep(o.id, 'done');
+    let q = await queue();
+    expect(q.open).toHaveLength(0);
+    expect(q.done.map((x: Order) => x.id)).toEqual([o.id]);
+    await prep(o.id, 'ready'); // undo
+    q = await queue();
+    expect(q.open.map((x: Order) => x.id)).toEqual([o.id]);
+    expect(q.done).toHaveLength(0);
+    expect((await prep(o.id, 'eaten')).status).toBe(400);
+    expect((await call('POST', `/admin/orders/${o.id}/prep`, { prep: 'done' })).status).toBe(401); // PIN needed
+  });
+
+  it('cancelled and deleted orders leave the queue; payment stays separate from the kitchen', async () => {
+    const a = (await order({})).data.order;
+    const b = (await order({ method: 'cash' })).data.order;
+    await call('POST', `/admin/orders/${a.id}/cancel`, {}, T);
+    expect((await prep(a.id, 'making')).status).toBe(409);
+    await call('DELETE', `/admin/orders/${b.id}`, undefined, T);
+    expect((await queue()).open).toHaveLength(0);
+    const c = (await order({})).data.order;
+    await prep(c.id, 'done');
+    expect((await call('POST', `/admin/orders/${c.id}/paid`, {}, T)).data.order.status).toBe('paid'); // still payable after hand-over
+  });
+
+  it('the customer\'s latest note is remembered for next time', async () => {
+    await order({ method: 'cash', note: 'Less sweet' });
+    expect((await call('GET', '/admin/customers/9876543210', undefined, T)).data.customer.lastNote).toBe('Less sweet');
+  });
+
+  it('self-orders (customer mode) are never paid automatically – staff collect cash or check UPI', async () => {
+    const cash = (await order({ method: 'cash', source: 'kiosk', cashGiven: '1000' })).data.order;
+    expect(cash.status).toBe('awaiting_payment');
+    expect(cash.source).toBe('kiosk');
+    expect(cash.cashGiven).toBeUndefined();
+    expect(cash.upiUri).toBeUndefined();
+    const upi = (await order({ source: 'kiosk' })).data.order;
+    expect(upi.status).toBe('awaiting_payment');
+    expect(upi.upiUri).toContain('am=257.50');
+    expect((await call('GET', '/admin/customers/9876543210', undefined, T)).status).toBe(404); // no visit until paid
+    expect((await call('POST', `/admin/orders/${cash.id}/paid`, {}, T)).data.order.visitNo).toBe(1);
+  });
+
+  it('receipt shows the short order number', async () => {
+    const o = (await order({ method: 'cash' })).data.order;
+    expect(receiptText(o)).toContain(`Order #1 (${o.id})`);
   });
 });

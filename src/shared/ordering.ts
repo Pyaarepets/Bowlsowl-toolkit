@@ -21,7 +21,21 @@ export interface Menu {
   updatedAt: number;
   business: BusinessInfo;
   items: MenuItem[];
+  /** One-tap order notes, e.g. "Less sweet" (set in Settings). */
+  quickNotes?: string[];
 }
+
+export const DEFAULT_QUICK_NOTES = ['Less sweet', 'No sugar', 'Extra PB', 'No nuts', 'Parcel'];
+
+/** "Less sweet, Parcel" + tapping "No sugar" → "Less sweet, Parcel, No sugar" (tap again removes it). */
+export function toggleNote(note: string, chip: string): string {
+  const parts = note.split(',').map((p) => p.trim()).filter(Boolean);
+  const i = parts.findIndex((p) => p.toLowerCase() === chip.toLowerCase());
+  if (i >= 0) parts.splice(i, 1);
+  else parts.push(chip);
+  return parts.join(', ');
+}
+export const noteHas = (note: string, chip: string) => note.split(',').some((p) => p.trim().toLowerCase() === chip.toLowerCase());
 
 export type PaymentMethod = 'upi' | 'cash';
 export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled';
@@ -31,6 +45,22 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   paid: 'Paid',
   cancelled: 'Cancelled',
 };
+
+/** Payment status in words – an unpaid cash order is a self-order waiting for cash at the counter. */
+export function paymentLabel(o: Pick<Order, 'status' | 'method'>): string {
+  if (o.status === 'awaiting_payment') return o.method === 'cash' ? 'Collect cash' : 'Check UPI payment';
+  if (o.status === 'paid') return o.method === 'cash' ? 'Cash' : 'UPI';
+  return STATUS_LABEL[o.status];
+}
+
+/** Kitchen progress, separate from payment: new → making → ready → done (handed over). */
+export type PrepStatus = 'new' | 'making' | 'ready' | 'done';
+export const PREP_STEPS: PrepStatus[] = ['new', 'making', 'ready', 'done'];
+export const PREP_LABEL: Record<PrepStatus, string> = { new: 'New', making: 'Making', ready: 'Ready', done: 'Done' };
+/** Where the order was placed: by staff at the counter, or by the customer on the self-order screen. */
+export type OrderSource = 'counter' | 'kiosk';
+/** Orders older than this (minutes) are highlighted in the queue. */
+export const QUEUE_LATE_MINUTES = 10;
 
 export interface OrderLine {
   id: string;
@@ -59,6 +89,12 @@ export interface Order {
   payeeName: string;
   /** Visit number for this customer (1 = first visit), set when paid. */
   visitNo?: number;
+  /** Short number for the day (#1, #2 …) to call the customer. */
+  token?: number;
+  /** Kitchen progress; missing on orders from before the queue existed. */
+  prep?: PrepStatus;
+  prepAt?: number;
+  source?: OrderSource;
   /** Cash orders: amount the customer gave and the change returned (₹). */
   cashGiven?: string;
   change?: string;
@@ -72,6 +108,8 @@ export interface Customer {
   visits: number; // paid orders
   spent: string; // ₹ total of paid orders
   lastOrderId?: string;
+  /** Note on their latest paid order, e.g. "No sugar" – shown to staff next time. */
+  lastNote?: string;
 }
 
 export interface CreateOrderRequest {
@@ -82,6 +120,25 @@ export interface CreateOrderRequest {
   note?: string;
   /** Cash handed over by the customer (₹), to work out the change. Optional. */
   cashGiven?: string;
+  /** 'kiosk' = placed by the customer on the self-order screen (payment is then checked by staff). */
+  source?: OrderSource;
+}
+
+export interface QueueResponse {
+  open: Order[]; // oldest first
+  done: Order[]; // handed over today, newest first
+  serverTime: number;
+}
+
+/** IST calendar date "2026-12-14" of a timestamp (order numbers restart every day). */
+export function istDay(ms: number): string {
+  return new Date(ms + 330 * 60000).toISOString().slice(0, 10);
+}
+
+/** Display name for an order in the queue: "#12 Riya". */
+export function orderLabel(o: Pick<Order, 'token' | 'customer' | 'id'>): string {
+  const who = o.customer.name || (o.customer.phone ? `…${o.customer.phone.slice(-4)}` : '');
+  return `${o.token ? `#${o.token}` : o.id}${who ? ` ${who}` : ''}`;
 }
 
 /* ---------------- helpers (shared client/server) ---------------- */
@@ -196,7 +253,7 @@ export function receiptText(o: Order, names?: Map<string, string>): string {
   const lines = o.items.map((l) => `${l.qty} × ${receiptItemName(l, names)} – ₹${l.lineTotal}`).join('\n');
   return [
     `Thank you for visiting Bowl Sowl${o.customer.name ? `, ${o.customer.name}` : ''}! 🥣`,
-    `Order ${o.id}`,
+    o.token ? `Order #${o.token} (${o.id})` : `Order ${o.id}`,
     '',
     lines,
     '',

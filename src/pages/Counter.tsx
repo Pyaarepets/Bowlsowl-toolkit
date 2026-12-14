@@ -4,6 +4,8 @@ import { Icon } from '../components/Icon';
 import { ApiError, api, type OrderWithUpi } from '../lib/api';
 import { Decimal, money } from '../lib/decimal';
 import { go } from '../lib/route';
+import { OrderNotes } from '../components/OrderNotes';
+import { refreshQueue, useQueue } from '../lib/useQueue';
 import { MAX_QTY, cashChange, matchCustomers, cashSuggestions, normalizePhone, receiptItemName, receiptText, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
 
 type Step = 'items' | 'customer' | 'cash' | 'qr' | 'done';
@@ -33,6 +35,8 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
   const [showPending, setShowPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [given, setGiven] = useState('');
+  const [note, setNote] = useState('');
+  const queue = useQueue(60000, false);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState<Customer[]>([]);
   const [lookIn, setLookIn] = useState<'phone' | 'name' | null>(null);
@@ -61,7 +65,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
     api.menu().then(setMenu).catch((e: ApiError) => setMenuErr(e.message));
   }, []);
   const loadPending = useCallback(() => {
-    api.orders().then((r) => setPending(r.orders.filter((o) => o.status === 'awaiting_payment'))).catch(() => {});
+    api.orders().then((r) => setPending(r.orders.filter((o) => o.status === 'awaiting_payment' && o.source !== 'kiosk'))).catch(() => {});
   }, []);
   useEffect(() => { loadMenu(); loadPending(); }, [loadMenu, loadPending]);
 
@@ -92,7 +96,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
   }, [phone10]);
 
   const reset = () => {
-    setCart({}); setPhone(''); setName(''); setWalkIn(false); setKnown(null); setOrder(null); setErr(''); setGiven(''); setStep('items'); setLookIn(null);
+    setCart({}); setPhone(''); setName(''); setNote(''); setWalkIn(false); setKnown(null); setOrder(null); setErr(''); setGiven(''); setStep('items'); setLookIn(null);
     loadPending();
     if (forPhone) go('counter');
   };
@@ -104,9 +108,10 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
     if (method === 'cash' && step !== 'cash') { setGiven(''); setStep('cash'); return; }
     setBusy(true);
     try {
-      const r = await api.createOrder({ items: lines.map((l) => ({ id: l.item.id, qty: l.qty })), phone: walkIn ? undefined : phone10!, name: name.trim() || undefined, method, cashGiven: method === 'cash' && given.trim() ? given.trim() : undefined });
+      const r = await api.createOrder({ items: lines.map((l) => ({ id: l.item.id, qty: l.qty })), phone: walkIn ? undefined : phone10!, name: name.trim() || undefined, note: note.trim() || undefined, method, cashGiven: method === 'cash' && given.trim() ? given.trim() : undefined });
       setOrder(r.order);
       setStep(method === 'upi' ? 'qr' : 'done');
+      refreshQueue();
     } catch (e) {
       const x = e as ApiError;
       setErr(x.message);
@@ -227,6 +232,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
       <div className="pos-pay">
         <div className="status-icon ok">✓</div>
         <h1>Order placed</h1>
+        {order.token && <div className="token-big" aria-label="Order number">#{order.token}</div>}
         <div className="pay-amount" style={{ fontSize: '2rem' }}>{money(new Decimal(order.total))}</div>
         <div className="small muted">{order.id} · {order.method === 'cash' ? '💵 Cash' : '📱 UPI'}{order.visitNo ? ` · ${order.visitNo === 1 ? 'new customer' : `visit #${order.visitNo}`}` : ''}</div>
         {order.cashGiven && (
@@ -280,6 +286,9 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
             </div>
           )}
         </div>
+        <div className="card" style={{ marginTop: 12 }}>
+          <OrderNotes value={note} onChange={setNote} quick={menu?.quickNotes} lastNote={!walkIn && phone10 && known && known !== 'new' ? known.lastNote : undefined} />
+        </div>
         {err && <div className="alert error" style={{ marginTop: 12 }}>{err}</div>}
         <div className="pos-paybtns">
           <button className="btn primary" disabled={busy} onClick={() => place('upi')}>📱 UPI QR</button>
@@ -292,7 +301,10 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
     <div className="pos-wrap">
       <div className="page-head" style={{ marginBottom: 10 }}>
         <div><h1>Counter</h1><div className="sub">Tap items, then take the customer's number</div></div>
-        <div className="actions"><button className="btn sm" onClick={() => { loadMenu(); loadPending(); }}>↻ Refresh</button></div>
+        <div className="actions">
+          <a className="btn sm" href="#/queue">📋 Queue{queue.open.length ? ` (${queue.open.length})` : ''}</a>
+          <button className="btn sm" onClick={() => { loadMenu(); loadPending(); refreshQueue(); }}>↻ Refresh</button>
+        </div>
       </div>
       {pendingBar}
       {forPhone && step === 'items' && (

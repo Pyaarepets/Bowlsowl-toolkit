@@ -6,8 +6,8 @@ import { money as fmtMoney } from './format';
 import { handleFinance, statsOnOrder } from './finance';
 import { handleBackup } from './backup';
 import {
-  MAX_LINES, MAX_QTY, buildUpiUri, cashChange, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
-  type CreateOrderRequest, type Customer, type Menu, type MenuItem, type Order,
+  MAX_LINES, MAX_QTY, PREP_STEPS, buildUpiUri, cashChange, istDay, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
+  type CreateOrderRequest, type Customer, type Menu, type MenuItem, type Order, type PrepStatus, type QueueResponse,
 } from '../src/shared/ordering';
 
 export interface Env extends PushEnv {
@@ -76,7 +76,33 @@ function validateMenu(input: unknown): { menu?: Menu; error?: string } {
     ids.add(it.id);
     items.push({ id: clean(it.id, 64), name: clean(it.name, 80), category: clean(it.category, 40) || 'Menu', variant: clean(it.variant, 60) || undefined, price: price.toFixed(2), available: it.available !== false });
   }
-  return { menu: { updatedAt: 0, business: { name: clean(m.business.name, 60) || 'Bowl Sowl', upiId: m.business.upiId.trim() }, items } };
+  const quickNotes = Array.isArray(m.quickNotes) ? [...new Set(m.quickNotes.map((n) => clean(n, 30)).filter(Boolean))].slice(0, 12) : undefined;
+  return { menu: { updatedAt: 0, business: { name: clean(m.business.name, 60) || 'Bowl Sowl', upiId: m.business.upiId.trim() }, items, ...(quickNotes ? { quickNotes } : {}) } };
+}
+
+/* ---- order queue: one small key per open order (no shared list → no lost updates) ---- */
+const queueKey = (id: string) => `queue/open/${id}`;
+const doneKey = (day: string, id: string) => `queue/done/${day}/${id}`;
+
+/** Next short order number for today (IST). Numbers restart at #1 every day. */
+async function nextToken(kv: KV, now: number): Promise<number> {
+  const key = `queue/token/${istDay(now)}`;
+  const n = ((await kv.get<{ n: number }>(key))?.n ?? 0) + 1;
+  await kv.set(key, { n });
+  return n;
+}
+
+async function leaveQueue(kv: KV, o: Order) {
+  await kv.delete(queueKey(o.id));
+}
+
+async function notifyNewSelfOrder(kv: KV, env: Env, o: Order) {
+  await notifyOwner(kv, env, {
+    title: `🧾 Self-order #${o.token} – ${o.method === 'cash' ? 'collect cash' : 'check UPI payment'} ${fmtMoney(o.total)}`,
+    body: `${o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}${o.note ? ` · Note: ${o.note}` : ''}`,
+    tag: o.id,
+    url: '#/queue',
+  }).catch((e) => console.error(e));
 }
 
 /** Record a paid order on the customer's profile; returns the visit number. */
@@ -89,6 +115,7 @@ async function recordVisit(kv: KV, o: Order, now: number): Promise<number | unde
   c.spent = new Decimal(c.spent).add(o.total).toFixed(2);
   c.lastOrderId = o.id;
   if (o.customer.name) c.name = o.customer.name;
+  if (o.note) c.lastNote = o.note;
   await kv.set(`customers/${phone}`, c);
   return c.visits;
 }
@@ -202,6 +229,7 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       if (!menu || !menu.items.length) return fail(409, 'The menu is empty. Publish your menu from the owner phone first.');
       const pay = r.method;
       if (pay !== 'upi' && pay !== 'cash') return fail(400, 'Choose UPI or cash');
+      const kiosk = r.source === 'kiosk';
       if (pay === 'upi' && !isValidVpa(menu.business.upiId)) return fail(409, 'Set your UPI ID in Settings first.');
       let phone: string | undefined;
       if (r.phone !== undefined && r.phone !== '') {
@@ -235,13 +263,18 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       while (await kv.get(orderKey(id))) id = newOrderId(now);
       const o: Order = {
         id, createdAt: now, updatedAt: now,
-        status: pay === 'cash' ? 'paid' : 'awaiting_payment',
+        // Self-orders are never marked paid by the customer: staff confirm the UPI money or take the cash.
+        status: pay === 'cash' && !kiosk ? 'paid' : 'awaiting_payment',
         method: pay,
+        source: kiosk ? 'kiosk' : 'counter',
+        token: await nextToken(kv, now),
+        prep: 'new',
+        prepAt: now,
         customer: { phone, name },
         items, total: total.toFixed(2), note: clean(r.note, 200) || undefined,
         upiNote: `${menu.business.name} ${id}`.slice(0, 50), upiId: menu.business.upiId, payeeName: menu.business.name,
       };
-      if (pay === 'cash' && r.cashGiven !== undefined && r.cashGiven !== null && String(r.cashGiven).trim() !== '') {
+      if (pay === 'cash' && !kiosk && r.cashGiven !== undefined && r.cashGiven !== null && String(r.cashGiven).trim() !== '') {
         const c = cashChange(o.total, String(r.cashGiven));
         if (!c) return fail(400, 'Enter the cash received as a number, e.g. 500');
         if (Number(c.short) > 0) return fail(400, `Cash received is ₹${c.short} less than the total ₹${o.total}`);
@@ -253,10 +286,11 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
         o.visitNo = await recordVisit(kv, o, now);
       }
       await kv.set(orderKey(id), o);
+      await kv.set(queueKey(id), { id, at: now });
       if (o.status === 'paid') {
         await statsOnOrder(kv, o, 1);
         await notifyPaid(kv, env, o);
-      }
+      } else if (kiosk) await notifyNewSelfOrder(kv, env, o);
       return json(201, { order: withUpi(o) });
     }
 
@@ -280,6 +314,7 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       o.status = 'cancelled';
       o.updatedAt = now;
       await kv.set(orderKey(o.id), o);
+      await leaveQueue(kv, o);
       return json(200, { order: o });
     }
 
@@ -289,9 +324,41 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       if (!o) return fail(404, 'Order not found');
       await kv.set(`deleted/${del[1]}`, { ...o, deletedAt: now }); // kept in case of a mistake
       await kv.delete(orderKey(o.id));
+      await leaveQueue(kv, o);
       if (o.status === 'paid') await statsOnOrder(kv, o, -1);
       if (o.status === 'paid' && o.customer.phone) await rebuildCustomer(kv, o.customer.phone);
       return json(200, { ok: true, id: o.id });
+    }
+
+    const prepM = path.match(/^\/admin\/orders\/(BS-\d{6}-[A-Z0-9]{4})\/prep$/);
+    if (prepM && method === 'POST') {
+      const r = await body<{ prep?: string }>();
+      const prep = r?.prep as PrepStatus;
+      if (!PREP_STEPS.includes(prep)) return fail(400, 'Invalid step');
+      const o = await kv.get<Order>(orderKey(prepM[1]));
+      if (!o) return fail(404, 'Order not found');
+      if (o.status === 'cancelled') return fail(409, 'This order was cancelled');
+      const was = o.prep;
+      const wasAt = o.prepAt ?? now;
+      o.prep = prep;
+      o.prepAt = now;
+      o.updatedAt = now;
+      await kv.set(orderKey(o.id), o);
+      if (prep === 'done') {
+        await kv.delete(queueKey(o.id));
+        await kv.set(doneKey(istDay(now), o.id), { id: o.id, at: now });
+      } else {
+        await kv.set(queueKey(o.id), { id: o.id, at: o.createdAt });
+        if (was === 'done') await kv.delete(doneKey(istDay(wasAt), o.id)); // undo
+      }
+      return json(200, { order: withUpi(o) });
+    }
+
+    if (path === '/admin/queue' && method === 'GET') {
+      const load = async (prefix: string) => (await Promise.all((await kv.list(prefix)).map(async (k) => kv.get<Order>(orderKey(k.slice(k.lastIndexOf('/') + 1)))))).filter((o): o is Order => !!o);
+      const open = (await load('queue/open/')).filter((o) => o.status !== 'cancelled' && o.prep !== 'done').sort((a, b) => a.createdAt - b.createdAt);
+      const done = (await load(`queue/done/${istDay(now)}/`)).filter((o) => o.prep === 'done').sort((a, b) => (b.prepAt ?? 0) - (a.prepAt ?? 0)).slice(0, 30);
+      return json(200, { open: open.map(withUpi), done, serverTime: now } satisfies QueueResponse);
     }
 
     if (path === '/admin/orders' && method === 'GET') {

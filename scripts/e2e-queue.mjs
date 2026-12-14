@@ -1,0 +1,156 @@
+// End-to-end: order notes, short order numbers, the kitchen queue and Customer Mode (self-order).
+// Run against the local server with a fresh store: rm -f .local-data/kv.json && npm run serve:local  (PIN 246810)
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const BASE = process.env.APP_URL ?? 'http://localhost:8888/';
+const PIN = process.env.ADMIN_PIN ?? '246810';
+const SHOTS = process.env.SHOTS_DIR;
+const ok = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log('✓ ' + m); };
+const browser = await chromium.launch();
+const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true };
+const errors = [];
+const watch = (p, who) => {
+  p.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
+  p.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(`${who}: ${m.text()}`));
+  p.on('dialog', (d) => d.accept());
+};
+const shot = async (p, name) => SHOTS && p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+const unlock = async (p) => {
+  await p.getByLabel('Owner PIN').fill(PIN);
+  await p.getByRole('button', { name: 'Unlock' }).click();
+};
+
+// ---------- Owner: sample recipes on the counter menu ----------
+const owner = await (await browser.newContext(phone)).newPage();
+watch(owner, 'owner');
+await owner.goto(BASE);
+await unlock(owner);
+await owner.getByRole('heading', { name: 'Counter', exact: true }).waitFor();
+await owner.goto(BASE + '#/settings');
+await owner.getByRole('button', { name: 'Load sample data' }).click();
+await owner.getByText('Sample Bowl Sowl data loaded.').waitFor();
+for (const name of ['Classic PB Overnight Oats', 'Chocolate Banana Oats']) {
+  await owner.goto(BASE + '#/recipes');
+  await owner.getByText(name).first().click();
+  await owner.getByRole('button', { name: 'Edit' }).click();
+  await owner.getByLabel('Sell at the counter').check();
+  await owner.getByRole('button', { name: 'Save recipe' }).first().click();
+  await owner.getByText('Sold at counter', { exact: true }).waitFor();
+}
+await owner.goto(BASE + '#/sales');
+await owner.getByText('published ✓').waitFor({ timeout: 15000 });
+
+// ---------- Counter phone: order with a note ----------
+const counter = await (await browser.newContext(phone)).newPage();
+watch(counter, 'counter');
+await counter.goto(BASE);
+await unlock(counter);
+await counter.goto(BASE + '#/counter');
+await counter.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
+await counter.getByRole('button', { name: 'Add Chocolate Banana Oats' }).click();
+await counter.locator('.pos-cart .btn.primary').click();
+await counter.getByLabel('Customer mobile number').fill('9876543210');
+await counter.getByLabel('Customer name').fill('Riya');
+await counter.getByRole('button', { name: 'No sugar', exact: true }).click();
+await counter.getByRole('button', { name: 'Parcel', exact: true }).click();
+await counter.getByRole('button', { name: 'Parcel', exact: true }).click(); // tap again removes it
+await counter.getByLabel('Order notes').fill((await counter.getByLabel('Order notes').inputValue()) + ', no banana');
+ok((await counter.getByLabel('Order notes').inputValue()) === 'No sugar, no banana', 'notes: one-tap "No sugar" (tap again removes) + typed "no banana"');
+await shot(counter, 'counter-notes');
+await counter.getByRole('button', { name: '💵 Cash' }).click();
+await counter.getByRole('button', { name: /Cash received/ }).click();
+await counter.getByLabel('Order number').waitFor();
+ok((await counter.getByLabel('Order number').innerText()) === '#1', 'order placed → short order number #1 shown to call the customer');
+
+// ---------- Queue ----------
+await owner.goto(BASE + '#/queue');
+const card1 = owner.getByTestId('queue-card').filter({ hasText: '#1' });
+await card1.waitFor();
+ok((await card1.innerText()).includes('No sugar, no banana') && (await card1.innerText()).includes('Riya'), 'queue card #1 shows Riya, the items and the note');
+await owner.locator('.nav-badge').waitFor();
+ok((await owner.locator('.nav-badge').innerText()) === '1', 'bottom menu shows 1 open order on Counter');
+await card1.getByRole('button', { name: 'Start making' }).click();
+await card1.getByText('Making', { exact: true }).waitFor();
+await card1.getByRole('button', { name: 'Ready', exact: true }).click();
+await card1.getByRole('button', { name: '✓ Handed over' }).click();
+await card1.waitFor({ state: 'detached' });
+await owner.getByText('All orders handed over').waitFor();
+await owner.getByRole('button', { name: /Handed over today \(1\)/ }).click();
+await owner.locator('.queue-done-row').getByRole('button', { name: 'Undo' }).click();
+await owner.getByTestId('queue-card').filter({ hasText: '#1' }).waitFor();
+ok(true, 'New → Making → Ready → Handed over moves it to "Handed over today"; Undo brings it back');
+await owner.getByTestId('queue-card').filter({ hasText: '#1' }).getByRole('button', { name: '✓ Handed over' }).click();
+await owner.getByText('All orders handed over').waitFor();
+
+// ---------- Customer Mode on the owner phone ----------
+await owner.goto(BASE + '#/more');
+await owner.getByRole('button', { name: 'Start Customer Mode' }).click();
+await owner.getByRole('heading', { name: 'What would you like today?' }).waitFor();
+ok(await owner.locator('nav.nav').count() === 0, 'Customer Mode: no bottom menu – Sales, Costing, Settings are not shown');
+await owner.goto(BASE + '#/sales');
+await owner.reload();
+await owner.getByRole('heading', { name: 'What would you like today?' }).waitFor();
+ok(!(await owner.locator('body').innerText()).match(/Gross profit|Ingredients|Recipe cost/), 'typing #/sales or reloading still shows only the self-order screen');
+const kioskText = await owner.locator('body').innerText();
+ok(!kioskText.includes('Cost') && kioskText.includes('₹'), 'customers see items and prices only – no costs');
+await shot(owner, 'kiosk-menu');
+
+// self-order 1: cash at the counter
+await owner.getByRole('button', { name: 'Add Chocolate Banana Oats' }).click();
+await owner.getByRole('button', { name: /Review order/ }).click();
+await owner.getByLabel('Your mobile number').fill('12345');
+ok(await owner.getByRole('button', { name: /Continue to payment/ }).isDisabled(), 'a wrong mobile number is caught (the number is optional)');
+await owner.getByLabel('Your mobile number').fill('');
+await owner.getByLabel('Your name').fill('Aman');
+await owner.getByRole('button', { name: 'Parcel', exact: true }).click();
+await shot(owner, 'kiosk-details');
+await owner.getByRole('button', { name: /Continue to payment/ }).click();
+await owner.getByRole('button', { name: /Pay cash/ }).click();
+await owner.getByLabel('Your order number').waitFor();
+ok((await owner.getByLabel('Your order number').innerText()) === '#2' && (await owner.locator('.kiosk-thanks').innerText()).includes('Please pay'), 'cash self-order → "Your order number #2 · please pay ₹119.00 at the counter"');
+await shot(owner, 'kiosk-thanks');
+await owner.getByRole('button', { name: 'Start a new order' }).click();
+
+// self-order 2: UPI
+await owner.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
+await owner.getByRole('button', { name: /Review order/ }).click();
+await owner.getByRole('button', { name: /Continue to payment/ }).click();
+await owner.getByRole('button', { name: /Pay by UPI/ }).click();
+await owner.getByRole('img', { name: /UPI QR to pay 99.00 rupees/ }).waitFor();
+await shot(owner, 'kiosk-upi');
+await owner.getByRole('button', { name: 'I have paid ✓' }).click();
+ok((await owner.getByLabel('Your order number').innerText()) === '#3', 'UPI self-order shows the QR for ₹99.00, then order number #3');
+
+// ---------- Staff phone: self-orders in the queue, payment checked by staff ----------
+await counter.goto(BASE + '#/queue');
+const k2 = counter.getByTestId('queue-card').filter({ hasText: '#2' });
+await k2.waitFor();
+ok((await k2.innerText()).includes('Collect cash') && (await k2.innerText()).includes('Parcel') && (await k2.innerText()).includes('self-order'), 'queue: #2 self-order "Collect cash" with note "Parcel"');
+const k3 = counter.getByTestId('queue-card').filter({ hasText: '#3' });
+ok((await k3.innerText()).includes('Check UPI payment'), 'queue: #3 "Check UPI payment" – never marked paid by the customer');
+await shot(counter, 'queue');
+await k2.getByRole('button', { name: '✓ Paid' }).click();
+await k2.locator('.badge.green', { hasText: 'Cash' }).waitFor();
+ok(true, 'staff collect the cash → ✓ Paid → "Cash"');
+await counter.goto(BASE + '#/sales');
+await counter.getByRole('button', { name: 'Orders', exact: true }).click();
+const row = counter.locator('.order-row', { hasText: 'Aman' });
+ok((await row.innerText()).includes('Parcel') && (await row.innerText()).includes('#2'), 'Sales → Orders shows the note and order number');
+
+// ---------- Leaving Customer Mode needs the PIN ----------
+await owner.getByRole('button', { name: 'Start a new order' }).click();
+await owner.getByRole('button', { name: 'Staff: leave Customer Mode' }).click();
+await owner.getByLabel('Owner PIN').fill('111111');
+await owner.getByRole('button', { name: 'Unlock' }).click();
+await owner.getByText('Wrong PIN').waitFor();
+ok(await owner.locator('nav.nav').count() === 0, 'wrong PIN → still in Customer Mode');
+await owner.getByLabel('Owner PIN').fill(PIN);
+await owner.getByRole('button', { name: 'Unlock' }).click();
+await owner.getByRole('heading', { name: 'Order queue' }).waitFor();
+ok(await owner.locator('nav.nav').isVisible(), 'owner PIN → back to the full app, on the Queue');
+
+ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+await browser.close();
+console.log('\nAll queue & Customer Mode e2e checks passed.');

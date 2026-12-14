@@ -1,0 +1,130 @@
+import { useEffect, useState } from 'react';
+import { Qr } from '../components/Qr';
+import { Modal } from '../components/ui';
+import { ApiError, api, type OrderWithUpi } from '../lib/api';
+import { Decimal, money } from '../lib/decimal';
+import { applyOrder, minutesWaiting, refreshQueue, useQueue } from '../lib/useQueue';
+import { PREP_LABEL, QUEUE_LATE_MINUTES, paymentLabel, type Order, type PrepStatus } from '../shared/ordering';
+
+const NEXT: Record<Exclude<PrepStatus, 'done'>, { to: PrepStatus; label: string }> = {
+  new: { to: 'making', label: 'Start making' },
+  making: { to: 'ready', label: 'Ready' },
+  ready: { to: 'done', label: '✓ Handed over' },
+};
+
+const who = (o: Order) => o.customer.name || (o.customer.phone ? o.customer.phone : 'Walk-in');
+
+/** Kitchen to-do list: every order until it is handed over, oldest first, with notes. */
+export default function Queue() {
+  const q = useQueue(15000);
+  const [, setNow] = useState(0);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [qr, setQr] = useState<OrderWithUpi | null>(null);
+  const [showDone, setShowDone] = useState(false);
+
+  const run = async (o: Order, f: () => Promise<{ order: OrderWithUpi }>) => {
+    setBusy(o.id);
+    setErr('');
+    try {
+      applyOrder((await f()).order);
+    } catch (e) {
+      setErr((e as ApiError).message);
+    } finally {
+      setBusy('');
+      refreshQueue();
+    }
+  };
+  const step = (o: Order, to: PrepStatus) => run(o, () => api.prep(o.id, to));
+  const paid = (o: Order) => {
+    const what = o.method === 'cash' ? `Did you receive ${money(new Decimal(o.total))} cash for #${o.token}?` : `Did ${money(new Decimal(o.total))} for #${o.token} arrive in your UPI / BharatPe app?`;
+    if (confirm(what)) run(o, async () => { const r = await api.markPaid(o.id); setQr(null); return r; });
+  };
+  const cancel = (o: Order) => {
+    if (confirm(`Cancel unpaid order #${o.token} (${money(new Decimal(o.total))})?`)) run(o, () => api.cancel(o.id));
+  };
+
+  const unpaid = q.open.filter((o) => o.status === 'awaiting_payment').length;
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Order queue</h1>
+          <div className="sub">{q.open.length ? `${q.open.length} to make${unpaid ? ` · ${unpaid} payment${unpaid === 1 ? '' : 's'} to check` : ''} · oldest first` : 'All orders handed over'}</div>
+        </div>
+        <div className="actions">
+          <button className="btn sm" onClick={() => refreshQueue()}>↻ Refresh</button>
+          <a className="btn sm primary" href="#/counter">+ New order</a>
+        </div>
+      </div>
+      {err && <div className="alert error">{err}</div>}
+      {q.error && !q.loadedAt && <div className="alert error">{q.error}</div>}
+      {!q.loadedAt && !q.error && <div className="empty">Loading orders…</div>}
+      {q.loadedAt > 0 && !q.open.length && <div className="card empty"><h3>Nothing waiting 🎉</h3><p>New orders from the counter and Customer Mode appear here.</p></div>}
+
+      <div className="queue-list">
+        {q.open.map((o) => {
+          const mins = minutesWaiting(o, q.skew);
+          const late = mins >= QUEUE_LATE_MINUTES && o.prep !== 'ready';
+          const next = NEXT[(o.prep ?? 'new') as Exclude<PrepStatus, 'done'>];
+          return (
+            <div key={o.id} className={'queue-card' + (late ? ' late' : '') + (o.prep === 'ready' ? ' ready' : '')} data-testid="queue-card">
+              <div className="queue-top">
+                <span className="queue-token">#{o.token ?? '–'}</span>
+                <div className="queue-who">
+                  <b>{who(o)}</b>
+                  <span className="small muted">{mins === 0 ? 'just now' : `${mins} min ago`}{o.source === 'kiosk' ? ' · self-order' : ''}</span>
+                </div>
+                <span className={'badge prep-' + (o.prep ?? 'new')}>{PREP_LABEL[o.prep ?? 'new']}</span>
+              </div>
+              <ul className="queue-items">
+                {o.items.map((l) => <li key={l.id}><b>{l.qty} ×</b> {l.name}</li>)}
+              </ul>
+              {o.note && <div className="queue-note">📝 {o.note}</div>}
+              <div className="queue-pay">
+                <span className={'badge ' + (o.status === 'paid' ? 'green' : 'amber')}>{paymentLabel(o)}</span>
+                <b>{money(new Decimal(o.total))}</b>
+                {o.status === 'awaiting_payment' && (
+                  <>
+                    <span className="spacer" />
+                    {o.method === 'upi' && o.upiUri && <button className="btn sm" onClick={() => setQr(o)}>Show QR</button>}
+                    <button className="btn sm" disabled={busy === o.id} onClick={() => paid(o)}>✓ Paid</button>
+                    <button className="btn sm ghost danger" disabled={busy === o.id} onClick={() => cancel(o)}>Cancel</button>
+                  </>
+                )}
+              </div>
+              <div className="queue-actions">
+                {o.prep && o.prep !== 'new' && <button className="btn ghost sm" disabled={busy === o.id} onClick={() => step(o, o.prep === 'ready' ? 'making' : 'new')}>‹ Back</button>}
+                <button className="btn primary" disabled={busy === o.id} onClick={() => step(o, next.to)}>{next.label}</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {q.done.length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <button className="btn ghost sm" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone}>{showDone ? '▾' : '▸'} Handed over today ({q.done.length})</button>
+          {showDone && q.done.map((o) => (
+            <div key={o.id} className="queue-done-row">
+              <b>#{o.token}</b>
+              <span>{who(o)} · {o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}</span>
+              {o.status === 'awaiting_payment' && <span className="badge amber">{paymentLabel(o)}</span>}
+              <span className="spacer" />
+              {o.status === 'awaiting_payment' && <button className="btn sm" disabled={busy === o.id} onClick={() => paid(o)}>✓ Paid</button>}
+              <button className="btn ghost sm" disabled={busy === o.id} onClick={() => step(o, 'ready')}>Undo</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {qr?.upiUri && (
+        <Modal title={`Pay #${qr.token} · ${money(new Decimal(qr.total))}`} onClose={() => setQr(null)} footer={<><button className="btn" onClick={() => setQr(null)}>Close</button><button className="btn primary" onClick={() => paid(qr)}>✓ Payment received</button></>}>
+          <div style={{ display: 'flex', justifyContent: 'center' }}><Qr text={qr.upiUri} size={260} label={`UPI QR to pay ${qr.total} rupees`} /></div>
+          <p className="small muted" style={{ textAlign: 'center' }}>{qr.payeeName} · {qr.upiId}</p>
+        </Modal>
+      )}
+    </>
+  );
+}

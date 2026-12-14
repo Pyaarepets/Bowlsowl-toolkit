@@ -8,7 +8,7 @@ import { ApiError, api, ownerToken, type OrderWithUpi } from '../lib/api';
 import { monthStats, shiftMonth } from '../lib/sales';
 import { Decimal, money, pct } from '../lib/decimal';
 import { download, fmtDateTime, toCsv, today } from '../lib/csv';
-import { monthKey, receiptItemName, STATUS_LABEL, type Customer, type Order } from '../shared/ordering';
+import { monthKey, paymentLabel, receiptItemName, STATUS_LABEL, type Customer, type Order } from '../shared/ordering';
 import type { ServerState } from '../lib/ownerSync';
 import { waReceipt } from './Counter';
 
@@ -29,7 +29,7 @@ function Receipt({ o, onClose }: { o: Order; onClose: () => void }) {
         <div className="section-title">Items</div>
         {o.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {receiptItemName(l, names)} @ {money(new Decimal(l.price))}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
         <div className="kv big"><span>Total</span><span className="v">{money(new Decimal(o.total))}</span></div>
-        <div className="kv"><span>Payment</span><span>{o.method === 'cash' ? 'Cash' : `UPI to ${o.upiId}`} · {STATUS_LABEL[o.status]}</span></div>
+        <div className="kv"><span>Payment</span><span>{o.method === 'cash' ? 'Cash' : `UPI to ${o.upiId}`} · {o.status === "awaiting_payment" ? paymentLabel(o) : STATUS_LABEL[o.status]}</span></div>
         <p className="small muted" style={{ textAlign: 'center' }}>Healthy Khao ❤️ Mood Banao 😋</p>
       </div>
     </Modal>
@@ -243,9 +243,10 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
                           <b className="order-row-total">{money(new Decimal(o.total))}</b>
                         </div>
                         <div className="order-row-items">{o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}</div>
-                        <div className="order-row-meta small muted">{shortTime(o.paidAt ?? o.createdAt)} · {o.id}</div>
+                        {o.note && <div className="order-row-note">📝 {o.note}</div>}
+                        <div className="order-row-meta small muted">{o.token ? `#${o.token} · ` : ''}{shortTime(o.paidAt ?? o.createdAt)} · {o.id}{o.source === 'kiosk' ? ' · self-order' : ''}</div>
                         <div className="order-row-actions">
-                          <span className={'badge ' + (o.status === 'paid' ? 'green' : o.status === 'cancelled' ? '' : 'amber')}>{o.status === 'paid' ? (o.method === 'cash' ? 'Cash' : 'UPI') : STATUS_LABEL[o.status]}</span>
+                          <span className={'badge ' + (o.status === 'paid' ? 'green' : o.status === 'cancelled' ? '' : 'amber')}>{paymentLabel(o)}</span>
                           {o.status === 'awaiting_payment' && (
                             <>
                               <button className="btn sm" onClick={() => act(o, 'paid')}>Paid</button>

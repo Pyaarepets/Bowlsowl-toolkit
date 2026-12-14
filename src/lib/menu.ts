@@ -1,6 +1,12 @@
 import type { AppData } from './useData';
 import { parseDec } from './decimal';
-import type { Menu, MenuItem } from '../shared/ordering';
+import { DEFAULT_QUICK_NOTES, type Menu, type MenuItem } from '../shared/ordering';
+
+/** Settings text "Less sweet, Parcel" → ['Less sweet', 'Parcel']; empty = the defaults. */
+export function quickNotesFrom(text: string | undefined): string[] {
+  const list = (text ?? '').split(',').map((n) => n.trim()).filter(Boolean);
+  return list.length ? list.slice(0, 12) : DEFAULT_QUICK_NOTES;
+}
 
 export interface MenuProblem {
   recipeId: string;
@@ -21,5 +27,5 @@ export function buildMenu(data: Pick<AppData, 'recipes' | 'settings'>): { menu: 
     items.push({ id: r.id, name: r.productName, category: r.category, variant: r.variant || undefined, price: price.toFixed(2), available: true });
   }
   items.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
-  return { menu: { updatedAt: 0, business: { name: data.settings.businessName || 'Bowl Sowl', upiId: (data.settings.upiId || '').trim() }, items }, problems };
+  return { menu: { updatedAt: 0, business: { name: data.settings.businessName || 'Bowl Sowl', upiId: (data.settings.upiId || '').trim() }, items, quickNotes: quickNotesFrom(data.settings.quickNotes) }, problems };
 }

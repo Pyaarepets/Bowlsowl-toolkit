@@ -4,7 +4,7 @@ import { Field } from './ui';
 import { Wordmark } from './Icon';
 import { PushCard } from './PushCard';
 import { ApiError, api, ownerToken } from '../lib/api';
-import { buildMenu } from '../lib/menu';
+import { buildMenu, quickNotesFrom } from '../lib/menu';
 import { publishNow, useMenuSyncState, type ServerState } from '../lib/ownerSync';
 import { saveSettings } from '../db/repo';
 import { isValidVpa } from '../shared/ordering';
@@ -88,12 +88,13 @@ export function OnlineOrderingCard({ data, server }: { data: AppData; server: Se
   const s = data.settings;
   const [upi, setUpi] = useState(s.upiId ?? '');
   const [name, setName] = useState(s.businessName ?? 'Bowl Sowl');
+  const [notes, setNotes] = useState(quickNotesFrom(s.quickNotes).join(', '));
   const [saved, setSaved] = useState('');
   const loggedIn = !!ownerToken.get();
   const upiOk = isValidVpa(upi);
   const save = async () => {
     if (!upiOk) return;
-    await saveSettings({ upiId: upi.trim(), businessName: name.trim() || 'Bowl Sowl' });
+    await saveSettings({ upiId: upi.trim(), businessName: name.trim() || 'Bowl Sowl', quickNotes: quickNotesFrom(notes).join(', ') });
     setSaved('Saved ✓ – the counter menu updates in a moment');
     setTimeout(() => setSaved(''), 3000);
   };
@@ -112,6 +113,9 @@ export function OnlineOrderingCard({ data, server }: { data: AppData; server: Se
               <input value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="9327382503@ybl" autoCapitalize="none" />
             </Field>
             <Field label="Payee name shown in UPI apps"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            <Field label="Quick notes for orders" help="One-tap notes at the counter and in Customer Mode, separated by commas">
+              <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Less sweet, No sugar, Parcel" aria-label="Quick notes for orders" />
+            </Field>
           </div>
           <div className="row" style={{ marginTop: 10 }}>
             <button className="btn primary" onClick={save} disabled={!upiOk}>Save</button>

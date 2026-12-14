@@ -1,4 +1,4 @@
-import type { CreateOrderRequest, Customer, Menu, Order } from '../shared/ordering';
+import type { CreateOrderRequest, Customer, Menu, Order, PrepStatus, QueueResponse } from '../shared/ordering';
 
 /** Talks to the Netlify Function at /api. The PIN login token is stored per phone. */
 const BASE = '/api';
@@ -61,6 +61,8 @@ export const api = {
   cancel: (id: string) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/cancel`, {}),
   deleteOrder: (id: string) => req<{ ok: boolean; id: string }>('DELETE', `/admin/orders/${encodeURIComponent(id)}`),
   orders: (month?: string) => req<{ month: string; orders: OrderWithUpi[]; serverTime: number }>('GET', `/admin/orders${month ? `?month=${month}` : ''}`),
+  prep: (id: string, prep: PrepStatus) => req<{ order: OrderWithUpi }>('POST', `/admin/orders/${encodeURIComponent(id)}/prep`, { prep }),
+  queue: () => req<QueueResponse & { open: OrderWithUpi[] }>('GET', '/admin/queue'),
   customers: () => req<{ customers: Customer[] }>('GET', '/admin/customers'),
   customer: (phone: string) => req<{ customer: Customer }>('GET', `/admin/customers/${phone}`),
 };

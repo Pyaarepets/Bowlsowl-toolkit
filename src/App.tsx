@@ -21,6 +21,10 @@ import { OwnerLock } from './components/OnlineOrdering';
 import { useAutoPublishMenu, useOwnerAccess } from './lib/ownerSync';
 import { useCostingSync } from './lib/costingSync';
 import { SyncBanner } from './components/SyncBanner';
+import Queue from './pages/Queue';
+import CustomerMode from './pages/CustomerMode';
+import { useCustomerMode } from './lib/customerMode';
+import { useQueue } from './lib/useQueue';
 
 const NAV = [
   ['counter', 'Counter', 'orders'],
@@ -45,6 +49,12 @@ export default function App() {
   // when synced recipes arrive later.
   const counterHome = (route[0] === 'home' || route[0] === '') && !access.locked && access.loggedIn && !data.loading && data.recipes.length === 0;
   useEffect(() => { if (counterHome) go('counter'); }, [counterHome]);
+  const kiosk = useCustomerMode();
+  // Open orders for the badge on Counter (the Queue page itself refreshes more often).
+  const queue = useQueue(60000, access.loggedIn && !kiosk);
+
+  // Customer Mode: only the self-order screen – nothing else is reachable without the owner PIN.
+  if (kiosk) return <CustomerMode />;
 
   if (access.locked && access.server === 'checking') return <div className="empty">Loading…</div>;
   if (access.locked) return <OwnerLock />;
@@ -56,6 +66,7 @@ export default function App() {
   let page;
   if (data.loading) page = <div className="empty">Loading your kitchen…</div>;
   else if (section === 'counter') page = access.loggedIn ? <Counter key={id === 'for' ? action : ''} forPhone={id === 'for' && action && /^\d{10}$/.test(action) ? action : undefined} /> : <Sales data={data} server={access.server} />;
+  else if (section === 'queue') page = access.loggedIn ? <Queue /> : <Sales data={data} server={access.server} />;
   else if (section === 'sales') page = <Sales data={data} server={access.server} />;
   else if (section === 'ingredients' && id) page = <IngredientDetail id={id} data={data} />;
   else if (section === 'ingredients') page = <Ingredients data={data} />;
@@ -79,9 +90,10 @@ export default function App() {
           </a>
           <nav className="nav" aria-label="Main">
             {NAV.map(([key, label, icon]) => (
-              <a key={key} href={'#/' + key} className={section === key || (key === 'dashboard' && section === 'reports') || (key === 'ingredients' && section === 'inventory') || (key === 'more' && UNDER_MORE.includes(section)) ? 'active' : ''}>
+              <a key={key} href={'#/' + key} className={section === key || (key === 'dashboard' && section === 'reports') || (key === 'ingredients' && section === 'inventory') || (key === 'counter' && section === 'queue') || (key === 'more' && UNDER_MORE.includes(section)) ? 'active' : ''}>
                 <Icon name={icon} size={20} />
                 <span>{label}</span>
+                {key === 'counter' && queue.open.length > 0 && <span className="nav-badge" aria-label={`${queue.open.length} orders in the queue`}>{queue.open.length}</span>}
               </a>
             ))}
           </nav>
