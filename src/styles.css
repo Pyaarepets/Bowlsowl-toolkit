@@ -509,3 +509,9 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .kiosk-exit { max-width: 340px; padding: 20px; }
 .kiosk-exit input { width: 100%; box-sizing: border-box; font-size: 1.4rem; letter-spacing: 0.3em; text-align: center; }
 .order-row-note { background: #fff3c4; border-radius: 8px; padding: 4px 8px; font-size: 0.88rem; color: #5b4300; overflow-wrap: anywhere; }
+.handover { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 16px; border-radius: 14px; text-align: center; }
+.handover.cash { background: var(--amber-bg); color: var(--amber); }
+.handover.upi { background: #e5eefb; color: #2b5797; }
+.handover b { font-family: var(--serif); font-size: 2.2rem; color: var(--ink); }
+.handover-btns { display: grid; gap: 8px; margin-top: 14px; }
+.handover-btns .btn { justify-content: center; padding: 12px; }

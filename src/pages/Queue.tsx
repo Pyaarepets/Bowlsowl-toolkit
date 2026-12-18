@@ -23,6 +23,7 @@ export default function Queue() {
   const [err, setErr] = useState('');
   const [qr, setQr] = useState<OrderWithUpi | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [handOver, setHandOver] = useState<OrderWithUpi | null>(null);
 
   const run = async (o: Order, f: () => Promise<{ order: OrderWithUpi }>) => {
     setBusy(o.id);
@@ -37,6 +38,12 @@ export default function Queue() {
     }
   };
   const step = (o: Order, to: PrepStatus) => run(o, () => api.prep(o.id, to));
+  // Handing over an unpaid order: first show what to collect (cash) or check (UPI).
+  const next = (o: OrderWithUpi, to: PrepStatus) => (to === 'done' && o.status === 'awaiting_payment' ? setHandOver(o) : step(o, to));
+  const paidAndHandOver = (o: Order) => {
+    setHandOver(null);
+    run(o, async () => { await api.markPaid(o.id); return api.prep(o.id, 'done'); });
+  };
   const paid = (o: Order) => {
     const what = o.method === 'cash' ? `Did you receive ${money(new Decimal(o.total))} cash for #${o.token}?` : `Did ${money(new Decimal(o.total))} for #${o.token} arrive in your UPI / BharatPe app?`;
     if (confirm(what)) run(o, async () => { const r = await api.markPaid(o.id); setQr(null); return r; });
@@ -67,7 +74,8 @@ export default function Queue() {
         {q.open.map((o) => {
           const mins = minutesWaiting(o, q.skew);
           const late = mins >= QUEUE_LATE_MINUTES && o.prep !== 'ready';
-          const next = NEXT[(o.prep ?? 'new') as Exclude<PrepStatus, 'done'>];
+          const nx = NEXT[(o.prep ?? 'new') as Exclude<PrepStatus, 'done'>];
+          const label = nx.to !== 'done' ? nx.label : o.status === 'paid' ? `✓ Handed over · paid ${o.method === 'cash' ? 'cash' : 'online'}` : o.method === 'cash' ? `Collect ${money(new Decimal(o.total))} & hand over` : 'Check UPI & hand over';
           return (
             <div key={o.id} className={'queue-card' + (late ? ' late' : '') + (o.prep === 'ready' ? ' ready' : '')} data-testid="queue-card">
               <div className="queue-top">
@@ -96,7 +104,7 @@ export default function Queue() {
               </div>
               <div className="queue-actions">
                 {o.prep && o.prep !== 'new' && <button className="btn ghost sm" disabled={busy === o.id} onClick={() => step(o, o.prep === 'ready' ? 'making' : 'new')}>‹ Back</button>}
-                <button className="btn primary" disabled={busy === o.id} onClick={() => step(o, next.to)}>{next.label}</button>
+                <button className="btn primary" disabled={busy === o.id} onClick={() => next(o, nx.to)}>{label}</button>
               </div>
             </div>
           );
@@ -117,6 +125,21 @@ export default function Queue() {
             </div>
           ))}
         </div>
+      )}
+
+      {handOver && (
+        <Modal title={`Hand over #${handOver.token}`} onClose={() => setHandOver(null)} footer={<button className="btn ghost" onClick={() => setHandOver(null)}>Back</button>}>
+          {handOver.method === 'cash' ? (
+            <div className="handover cash"><span>💵 Collect cash</span><b>{money(new Decimal(handOver.total))}</b><small>Not paid yet</small></div>
+          ) : (
+            <div className="handover upi"><span>📱 UPI payment not confirmed yet</span><b>{money(new Decimal(handOver.total))}</b><small>Check that it arrived in your UPI / BharatPe app</small></div>
+          )}
+          <div className="handover-btns">
+            <button className="btn primary" onClick={() => paidAndHandOver(handOver)}>{handOver.method === 'cash' ? '✓ Cash received – hand over' : '✓ Money received – hand over'}</button>
+            {handOver.method === 'upi' && handOver.upiUri && <button className="btn" onClick={() => { setQr(handOver); setHandOver(null); }}>Show QR to the customer</button>}
+            <button className="btn ghost" onClick={() => { const o = handOver; setHandOver(null); step(o, 'done'); }}>Hand over – payment still due</button>
+          </div>
+        </Modal>
       )}
 
       {qr?.upiUri && (

@@ -131,13 +131,25 @@ ok((await k2.innerText()).includes('Collect cash') && (await k2.innerText()).inc
 const k3 = counter.getByTestId('queue-card').filter({ hasText: '#3' });
 ok((await k3.innerText()).includes('Check UPI payment'), 'queue: #3 "Check UPI payment" – never marked paid by the customer');
 await shot(counter, 'queue');
-await k2.getByRole('button', { name: '✓ Paid' }).click();
-await k2.locator('.badge.green', { hasText: 'Cash' }).waitFor();
-ok(true, 'staff collect the cash → ✓ Paid → "Cash"');
+await k2.getByRole('button', { name: 'Start making' }).click();
+await k2.getByRole('button', { name: 'Ready', exact: true }).click();
+await k2.getByRole('button', { name: 'Collect ₹119.00 & hand over' }).click();
+const ho = counter.locator('.handover');
+ok((await ho.innerText()).includes('Collect cash') && (await ho.innerText()).includes('₹119.00'), 'hand over an unpaid cash order → "Collect cash ₹119.00" reminder');
+await shot(counter, 'handover-cash');
+await counter.getByRole('button', { name: '✓ Cash received – hand over' }).click();
+await k2.waitFor({ state: 'detached' });
+ok(true, 'cash received + handed over in one tap → #2 leaves the queue as paid');
+const k3b = counter.getByTestId('queue-card').filter({ hasText: '#3' });
+await k3b.getByRole('button', { name: 'Start making' }).click();
+await k3b.getByRole('button', { name: 'Ready', exact: true }).click();
+await k3b.getByRole('button', { name: 'Check UPI & hand over' }).click();
+ok((await counter.locator('.handover').innerText()).includes('UPI payment not confirmed yet'), 'hand over an unconfirmed UPI order → "UPI payment not confirmed yet" with Show QR');
+await counter.getByRole('button', { name: 'Back', exact: true }).click();
 await counter.goto(BASE + '#/sales');
 await counter.getByRole('button', { name: 'Orders', exact: true }).click();
 const row = counter.locator('.order-row', { hasText: 'Aman' });
-ok((await row.innerText()).includes('Parcel') && (await row.innerText()).includes('#2'), 'Sales → Orders shows the note and order number');
+ok((await row.innerText()).includes('Parcel') && (await row.innerText()).includes('#2') && (await row.innerText()).includes('Cash'), 'Sales → Orders shows the note, order number and Cash paid');
 
 // ---------- Leaving Customer Mode needs the PIN ----------
 await owner.getByRole('button', { name: 'Start a new order' }).click();
