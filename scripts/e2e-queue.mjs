@@ -9,7 +9,7 @@ const PIN = process.env.ADMIN_PIN ?? '246810';
 const SHOTS = process.env.SHOTS_DIR;
 const ok = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log('✓ ' + m); };
 const browser = await chromium.launch();
-const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true };
+const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, timezoneId: 'Asia/Kolkata' }; // phones in India
 const errors = [];
 const watch = (p, who) => {
   p.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
@@ -39,8 +39,18 @@ for (const name of ['Classic PB Overnight Oats', 'Chocolate Banana Oats']) {
   await owner.getByRole('button', { name: 'Save recipe' }).first().click();
   await owner.getByText('Sold at counter', { exact: true }).waitFor();
 }
+await owner.goto(BASE + '#/settings');
+await owner.getByLabel('Instagram page').fill('https://www.instagram.com/bowlsowl/?igsh=test');
+await owner.getByRole('button', { name: 'Save', exact: true }).first().click();
+await owner.getByText('Saved ✓').waitFor();
 await owner.goto(BASE + '#/sales');
 await owner.getByText('published ✓').waitFor({ timeout: 15000 });
+for (let i = 0; i < 30; i++) {
+  const m = await owner.evaluate(async () => (await fetch('/api/admin/menu', { headers: { authorization: 'Bearer ' + localStorage.getItem('bs-owner-token') } })).json());
+  if (m.instagram) { ok(m.instagram === 'https://instagram.com/bowlsowl', 'Instagram link from Settings is published with the menu (share link cleaned up)'); break; }
+  if (i === 29) ok(false, 'Instagram link published');
+  await owner.waitForTimeout(1000);
+}
 
 // ---------- Counter phone: order with a note ----------
 const counter = await (await browser.newContext(phone)).newPage();
@@ -117,11 +127,26 @@ await owner.getByRole('button', { name: 'Start a new order' }).click();
 await owner.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
 await owner.getByRole('button', { name: /Review order/ }).click();
 await owner.getByRole('button', { name: /Continue to payment/ }).click();
-await owner.getByRole('button', { name: /Pay by UPI/ }).click();
+await owner.getByRole('button', { name: /Pay online now/ }).click();
 await owner.getByRole('img', { name: /UPI QR to pay 99.00 rupees/ }).waitFor();
 await shot(owner, 'kiosk-upi');
 await owner.getByRole('button', { name: 'I have paid ✓' }).click();
 ok((await owner.getByLabel('Your order number').innerText()) === '#3', 'UPI self-order shows the QR for ₹99.00, then order number #3');
+await owner.getByRole('button', { name: 'Start a new order' }).click();
+
+// self-order 3: pay later
+await owner.getByRole('button', { name: 'Add Chocolate Banana Oats' }).click();
+await owner.getByRole('button', { name: /Review order/ }).click();
+await owner.getByLabel('Your name').fill('Neha');
+await owner.getByRole('button', { name: /Continue to payment/ }).click();
+ok(await owner.getByRole('button', { name: /Pay online now · ₹119.00/ }).isVisible() && await owner.getByRole('button', { name: /Pay cash/ }).isVisible(), 'three choices: Pay online now · ₹119.00 / Pay cash / Pay later');
+await shot(owner, 'kiosk-pay-options');
+await owner.getByRole('button', { name: /Pay later/ }).click();
+await owner.getByLabel('Your order number').waitFor();
+const thanks = await owner.locator('.kiosk-thanks').innerText();
+ok((await owner.getByLabel('Your order number').innerText()) === '#4' && /when you collect/.test(thanks), 'pay later → "#4 · pay ₹119.00 when you collect your order"');
+ok(thanks.includes('Follow us on Instagram') && await owner.getByRole('img', { name: 'QR code to open our Instagram page' }).isVisible(), 'thank-you screen: "Follow us on Instagram" with a QR to scan on their own phone');
+await shot(owner, 'kiosk-thanks-instagram');
 
 // ---------- Staff phone: self-orders in the queue, payment checked by staff ----------
 await counter.goto(BASE + '#/queue');
@@ -146,6 +171,32 @@ await k3b.getByRole('button', { name: 'Ready', exact: true }).click();
 await k3b.getByRole('button', { name: 'Check UPI & hand over' }).click();
 ok((await counter.locator('.handover').innerText()).includes('UPI payment not confirmed yet'), 'hand over an unconfirmed UPI order → "UPI payment not confirmed yet" with Show QR');
 await counter.getByRole('button', { name: 'Back', exact: true }).click();
+
+const k4 = counter.getByTestId('queue-card').filter({ hasText: '#4' });
+ok((await k4.innerText()).includes('Payment pending') && (await k4.innerText()).includes('Neha'), 'queue: #4 Neha "Payment pending"');
+await k4.getByRole('button', { name: 'Start making' }).click();
+await k4.getByRole('button', { name: 'Ready', exact: true }).click();
+await k4.getByRole('button', { name: 'Collect payment & hand over' }).click();
+ok((await counter.locator('.handover').innerText()).includes('Ask the customer: cash or UPI?'), 'hand over pay-later → "Payment pending ₹119.00 – ask: cash or UPI?"');
+ok(await counter.getByRole('button', { name: '📱 Show QR to the customer' }).isVisible(), 'pay-later hand-over offers the QR too');
+await shot(counter, 'handover-later');
+await counter.getByRole('button', { name: '📱 Show QR to the customer' }).click();
+await counter.getByRole('img', { name: /UPI QR to pay 119.00 rupees/ }).waitFor();
+await counter.getByRole('button', { name: '✓ Payment received' }).click();
+await k4.locator('.badge.green', { hasText: 'UPI' }).waitFor();
+await k4.getByRole('button', { name: /Handed over · paid online/ }).click();
+await k4.waitFor({ state: 'detached' });
+ok(true, 'customer scans the QR → "Payment received" → recorded as UPI → handed over in one tap');
+
+// staff take a pay-later order at the counter
+await counter.goto(BASE + '#/counter');
+await counter.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
+await counter.locator('.pos-cart .btn.primary').click();
+await counter.getByRole('button', { name: 'No number (walk-in)' }).click();
+await counter.getByRole('button', { name: /Pay later/ }).click();
+await counter.getByLabel('Order number').waitFor();
+ok((await counter.locator('.pos-pay').innerText()).includes('Payment pending'), 'counter: "Pay later" places the order with "Payment pending"');
+await counter.goto(BASE + '#/queue');
 await counter.goto(BASE + '#/sales');
 await counter.getByRole('button', { name: 'Orders', exact: true }).click();
 const row = counter.locator('.order-row', { hasText: 'Aman' });

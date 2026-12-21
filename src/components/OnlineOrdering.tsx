@@ -7,7 +7,7 @@ import { ApiError, api, ownerToken } from '../lib/api';
 import { buildMenu, quickNotesFrom } from '../lib/menu';
 import { publishNow, useMenuSyncState, type ServerState } from '../lib/ownerSync';
 import { saveSettings } from '../db/repo';
-import { isValidVpa } from '../shared/ordering';
+import { instagramUrl, isValidVpa } from '../shared/ordering';
 
 function PinForm() {
   const [pin, setPin] = useState('');
@@ -89,12 +89,14 @@ export function OnlineOrderingCard({ data, server }: { data: AppData; server: Se
   const [upi, setUpi] = useState(s.upiId ?? '');
   const [name, setName] = useState(s.businessName ?? 'Bowl Sowl');
   const [notes, setNotes] = useState(quickNotesFrom(s.quickNotes).join(', '));
+  const [insta, setInsta] = useState(s.instagram ?? '');
+  const instaOk = !insta.trim() || !!instagramUrl(insta);
   const [saved, setSaved] = useState('');
   const loggedIn = !!ownerToken.get();
   const upiOk = isValidVpa(upi);
   const save = async () => {
-    if (!upiOk) return;
-    await saveSettings({ upiId: upi.trim(), businessName: name.trim() || 'Bowl Sowl', quickNotes: quickNotesFrom(notes).join(', ') });
+    if (!upiOk || !instaOk) return;
+    await saveSettings({ upiId: upi.trim(), businessName: name.trim() || 'Bowl Sowl', quickNotes: quickNotesFrom(notes).join(', '), instagram: insta.trim() ? instagramUrl(insta)! : '' });
     setSaved('Saved ✓ – the counter menu updates in a moment');
     setTimeout(() => setSaved(''), 3000);
   };
@@ -116,9 +118,12 @@ export function OnlineOrderingCard({ data, server }: { data: AppData; server: Se
             <Field label="Quick notes for orders" help="One-tap notes at the counter and in Customer Mode, separated by commas">
               <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Less sweet, No sugar, Parcel" aria-label="Quick notes for orders" />
             </Field>
+            <Field label="Instagram page" help={instaOk ? 'Paste your Instagram profile link or @name – customers see “Follow us on Instagram” after ordering' : 'Paste your profile link (instagram.com/…) or @name'}>
+              <input value={insta} onChange={(e) => setInsta(e.target.value)} placeholder="@bowlsowl or instagram.com/bowlsowl" autoCapitalize="none" aria-label="Instagram page" />
+            </Field>
           </div>
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn primary" onClick={save} disabled={!upiOk}>Save</button>
+            <button className="btn primary" onClick={save} disabled={!upiOk || !instaOk}>Save</button>
             {saved && <span className="small" style={{ color: 'var(--green-700)' }}>{saved}</span>}
           </div>
         </>

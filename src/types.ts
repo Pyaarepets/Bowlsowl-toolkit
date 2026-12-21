@@ -143,6 +143,8 @@ export interface Settings {
   id: 'app';
   /** One-tap order notes for the counter, comma separated. Empty = defaults. */
   quickNotes?: string;
+  /** Instagram page (link or @name) shown to customers after ordering. */
+  instagram?: string;
   costingMethod: CostingMethod;
   /** Weighted average window: 0 = all purchases, N = last N purchases. */
   wacWindow: number;

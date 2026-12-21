@@ -8,7 +8,7 @@ import { ApiError, api, ownerToken, type OrderWithUpi } from '../lib/api';
 import { monthStats, shiftMonth } from '../lib/sales';
 import { Decimal, money, pct } from '../lib/decimal';
 import { download, fmtDateTime, toCsv, today } from '../lib/csv';
-import { monthKey, paymentLabel, receiptItemName, STATUS_LABEL, type Customer, type Order } from '../shared/ordering';
+import { monthKey, paymentLabel, receiptItemName, STATUS_LABEL, type PaidMethod, type Customer, type Order } from '../shared/ordering';
 import type { ServerState } from '../lib/ownerSync';
 import { waReceipt } from './Counter';
 
@@ -29,7 +29,7 @@ function Receipt({ o, onClose }: { o: Order; onClose: () => void }) {
         <div className="section-title">Items</div>
         {o.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {receiptItemName(l, names)} @ {money(new Decimal(l.price))}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
         <div className="kv big"><span>Total</span><span className="v">{money(new Decimal(o.total))}</span></div>
-        <div className="kv"><span>Payment</span><span>{o.method === 'cash' ? 'Cash' : `UPI to ${o.upiId}`} · {o.status === "awaiting_payment" ? paymentLabel(o) : STATUS_LABEL[o.status]}</span></div>
+        <div className="kv"><span>Payment</span><span>{o.method === 'cash' ? 'Cash' : o.method === 'later' ? 'Pay at pickup' : `UPI to ${o.upiId}`} · {o.status === "awaiting_payment" ? paymentLabel(o) : STATUS_LABEL[o.status]}</span></div>
         <p className="small muted" style={{ textAlign: 'center' }}>Healthy Khao ❤️ Mood Banao 😋</p>
       </div>
     </Modal>
@@ -97,11 +97,11 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
     .filter((c) => !q || `${c.phone} ${c.name ?? ''}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (sort === 'visits' ? b.visits - a.visits : sort === 'spent' ? new Decimal(b.spent).cmp(a.spent) : b.lastVisit - a.lastVisit));
 
-  const act = async (o: Order, what: 'paid' | 'cancel') => {
+  const act = async (o: Order, what: 'paid' | 'cancel', how?: PaidMethod) => {
     if (what === 'cancel' && !confirm(`Cancel unpaid order ${o.id}?`)) return;
-    if (what === 'paid' && !confirm(`Mark ${o.id} (${money(new Decimal(o.total))}) as paid? Check PhonePe first.`)) return;
+    if (what === 'paid' && !confirm(`Mark ${o.id} (${money(new Decimal(o.total))}) as paid${how ? ` by ${how === 'cash' ? 'cash' : 'UPI'}` : ''}? ${how === 'cash' || (!how && o.method === 'cash') ? '' : 'Check your UPI app first.'}`)) return;
     try {
-      await (what === 'paid' ? api.markPaid(o.id) : api.cancel(o.id));
+      await (what === 'paid' ? api.markPaid(o.id, how) : api.cancel(o.id));
       load();
     } catch (e) {
       setError((e as ApiError).message);
@@ -222,7 +222,7 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
                   <option value="all">All orders ({orders.length})</option>
                   <option value="upi">Paid by UPI</option>
                   <option value="cash">Paid in cash</option>
-                  <option value="unpaid">Unpaid UPI</option>
+                  <option value="unpaid">Unpaid</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
                 <span className="spacer" />
@@ -249,7 +249,12 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
                           <span className={'badge ' + (o.status === 'paid' ? 'green' : o.status === 'cancelled' ? '' : 'amber')}>{paymentLabel(o)}</span>
                           {o.status === 'awaiting_payment' && (
                             <>
-                              <button className="btn sm" onClick={() => act(o, 'paid')}>Paid</button>
+                              {o.method === 'later' ? (
+                                <>
+                                  <button className="btn sm" onClick={() => act(o, 'paid', 'cash')}>Paid cash</button>
+                                  <button className="btn sm" onClick={() => act(o, 'paid', 'upi')}>Paid UPI</button>
+                                </>
+                              ) : <button className="btn sm" onClick={() => act(o, 'paid')}>Paid</button>}
                               <button className="btn sm ghost danger" onClick={() => act(o, 'cancel')}>Cancel</button>
                             </>
                           )}

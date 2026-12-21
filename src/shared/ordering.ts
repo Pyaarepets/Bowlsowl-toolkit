@@ -23,6 +23,23 @@ export interface Menu {
   items: MenuItem[];
   /** One-tap order notes, e.g. "Less sweet" (set in Settings). */
   quickNotes?: string[];
+  /** Instagram page shown after ordering, e.g. https://instagram.com/bowlsowl */
+  instagram?: string;
+}
+
+/**
+ * Instagram page link from what the owner pasted: "@bowlsowl", "bowlsowl" or a profile link
+ * (share links with ?igsh=… are fine). Returns https://instagram.com/<name>, or null if it isn't one.
+ */
+export function instagramUrl(input: string | undefined | null): string | null {
+  let s = String(input ?? '').trim();
+  if (!s) return null;
+  const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\/([^/?#\s]+)/i);
+  if (m) s = m[1];
+  else if (/[/:\s]/.test(s)) return null;
+  s = s.replace(/^@/, '');
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(s) || /^(p|reel|reels|stories|explore|accounts)$/i.test(s)) return null;
+  return `https://instagram.com/${s}`;
 }
 
 export const DEFAULT_QUICK_NOTES = ['Less sweet', 'No sugar', 'Extra PB', 'No nuts', 'Parcel'];
@@ -37,7 +54,10 @@ export function toggleNote(note: string, chip: string): string {
 }
 export const noteHas = (note: string, chip: string) => note.split(',').some((p) => p.trim().toLowerCase() === chip.toLowerCase());
 
-export type PaymentMethod = 'upi' | 'cash';
+/** 'later' = pay when collecting the order (cash or UPI, decided at hand-over). */
+export type PaymentMethod = 'upi' | 'cash' | 'later';
+/** How an order was actually paid – a pay-later order becomes one of these when paid. */
+export type PaidMethod = 'upi' | 'cash';
 export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled';
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
@@ -48,7 +68,7 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
 
 /** Payment status in words – an unpaid cash order is a self-order waiting for cash at the counter. */
 export function paymentLabel(o: Pick<Order, 'status' | 'method'>): string {
-  if (o.status === 'awaiting_payment') return o.method === 'cash' ? 'Collect cash' : 'Check UPI payment';
+  if (o.status === 'awaiting_payment') return o.method === 'cash' ? 'Collect cash' : o.method === 'later' ? 'Payment pending' : 'Check UPI payment';
   if (o.status === 'paid') return o.method === 'cash' ? 'Cash' : 'UPI';
   return STATUS_LABEL[o.status];
 }
@@ -257,7 +277,7 @@ export function receiptText(o: Order, names?: Map<string, string>): string {
     '',
     lines,
     '',
-    `Total (${count} item${count === 1 ? '' : 's'}): ₹${o.total} (${o.method === 'cash' ? 'Cash' : 'UPI'})`,
+    `Total (${count} item${count === 1 ? '' : 's'}): ₹${o.total} (${o.status !== 'paid' && o.method === 'later' ? 'Payment pending' : o.method === 'cash' ? 'Cash' : 'UPI'})`,
     ...(o.cashGiven ? [`Cash given ₹${o.cashGiven} · Change ₹${o.change}`] : []),
     'Healthy Khao ❤️ Mood Banao 😋',
   ].join('\n');

@@ -1,4 +1,4 @@
-import type { CreateOrderRequest, Customer, Menu, Order, PrepStatus, QueueResponse } from '../shared/ordering';
+import type { CreateOrderRequest, Customer, Menu, Order, PaidMethod, PrepStatus, QueueResponse } from '../shared/ordering';
 
 /** Talks to the Netlify Function at /api. The PIN login token is stored per phone. */
 const BASE = '/api';
@@ -57,7 +57,8 @@ export const api = {
   menu: () => req<Menu>('GET', '/admin/menu'),
   publishMenu: (menu: Menu) => req<{ ok: boolean; updatedAt: number; items: number }>('PUT', '/admin/menu', menu),
   createOrder: (r: CreateOrderRequest) => req<{ order: OrderWithUpi }>('POST', '/admin/orders', r),
-  markPaid: (id: string) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/paid`, {}),
+  /** `method`: how it was actually paid – required for pay-later orders. */
+  markPaid: (id: string, method?: PaidMethod) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/paid`, method ? { method } : {}),
   cancel: (id: string) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/cancel`, {}),
   deleteOrder: (id: string) => req<{ ok: boolean; id: string }>('DELETE', `/admin/orders/${encodeURIComponent(id)}`),
   orders: (month?: string) => req<{ month: string; orders: OrderWithUpi[]; serverTime: number }>('GET', `/admin/orders${month ? `?month=${month}` : ''}`),

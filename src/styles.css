@@ -515,3 +515,9 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .handover b { font-family: var(--serif); font-size: 2.2rem; color: var(--ink); }
 .handover-btns { display: grid; gap: 8px; margin-top: 14px; }
 .handover-btns .btn { justify-content: center; padding: 12px; }
+.handover.later { background: #efe6f7; color: #5b3a7a; }
+.pos-paybtns .pay-later { grid-column: 1 / -1; padding: 12px; font-size: 1rem; border: 1px dashed var(--sand); }
+.kiosk-paybtns .pay-later { border: 1px dashed var(--sand); font-size: 1.1rem; padding: 16px; }
+.insta-card { display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; margin: 4px 0 14px; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #fdf0f6, #f3ecff); text-align: left; }
+.insta-card > div:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.insta-card svg, .insta-card canvas, .insta-card img { flex: none; }

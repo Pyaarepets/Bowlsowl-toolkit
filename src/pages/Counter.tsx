@@ -65,7 +65,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
     api.menu().then(setMenu).catch((e: ApiError) => setMenuErr(e.message));
   }, []);
   const loadPending = useCallback(() => {
-    api.orders().then((r) => setPending(r.orders.filter((o) => o.status === 'awaiting_payment' && o.source !== 'kiosk'))).catch(() => {});
+    api.orders().then((r) => setPending(r.orders.filter((o) => o.status === 'awaiting_payment' && o.method === 'upi' && o.source !== 'kiosk'))).catch(() => {});
   }, []);
   useEffect(() => { loadMenu(); loadPending(); }, [loadMenu, loadPending]);
 
@@ -234,7 +234,10 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
         <h1>Order placed</h1>
         {order.token && <div className="token-big" aria-label="Order number">#{order.token}</div>}
         <div className="pay-amount" style={{ fontSize: '2rem' }}>{money(new Decimal(order.total))}</div>
-        <div className="small muted">{order.id} · {order.method === 'cash' ? '💵 Cash' : '📱 UPI'}{order.visitNo ? ` · ${order.visitNo === 1 ? 'new customer' : `visit #${order.visitNo}`}` : ''}</div>
+        <div className="small muted">{order.id} · {order.method === 'cash' ? '💵 Cash' : order.method === 'later' ? '🕐 Pays at pickup' : '📱 UPI'}{order.visitNo ? ` · ${order.visitNo === 1 ? 'new customer' : `visit #${order.visitNo}`}` : ''}</div>
+        {order.status === 'awaiting_payment' && order.method === 'later' && (
+          <div className="alert warn" style={{ marginTop: 10 }}>Payment pending – collect cash or show the QR when you hand it over (Queue).</div>
+        )}
         {order.cashGiven && (
           <div className="cash-change done"><span>Cash received {money(new Decimal(order.cashGiven))} · return</span><b>{money(new Decimal(order.change ?? '0'))}</b></div>
         )}
@@ -293,6 +296,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
         <div className="pos-paybtns">
           <button className="btn primary" disabled={busy} onClick={() => place('upi')}>📱 UPI QR</button>
           <button className="btn" disabled={busy} onClick={() => place('cash')}>💵 Cash</button>
+          <button className="btn ghost pay-later" disabled={busy} onClick={() => place('later')}>🕐 Pay later (at pickup)</button>
         </div>
       </div>
     );

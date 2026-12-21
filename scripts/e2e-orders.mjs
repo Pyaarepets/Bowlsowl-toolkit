@@ -9,7 +9,7 @@ const PIN = process.env.ADMIN_PIN ?? '246810';
 const SHOTS = process.env.SHOTS_DIR;
 const ok = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log('✓ ' + m); };
 const browser = await chromium.launch();
-const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true };
+const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, timezoneId: 'Asia/Kolkata' }; // phones in India
 const errors = [];
 const watch = (p, who) => {
   p.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));

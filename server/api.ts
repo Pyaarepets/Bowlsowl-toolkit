@@ -6,7 +6,7 @@ import { money as fmtMoney } from './format';
 import { handleFinance, statsOnOrder } from './finance';
 import { handleBackup } from './backup';
 import {
-  MAX_LINES, MAX_QTY, PREP_STEPS, buildUpiUri, cashChange, istDay, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
+  MAX_LINES, MAX_QTY, PREP_STEPS, buildUpiUri, cashChange, instagramUrl, istDay, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
   type CreateOrderRequest, type Customer, type Menu, type MenuItem, type Order, type PrepStatus, type QueueResponse,
 } from '../src/shared/ordering';
 
@@ -57,7 +57,8 @@ function clean(s: unknown, max: number) {
 }
 
 function withUpi(o: Order) {
-  return o.method === 'upi' && o.status === 'awaiting_payment'
+  // Pay-later orders get the QR too, for when the customer pays by UPI at pickup.
+  return (o.method === 'upi' || o.method === 'later') && o.status === 'awaiting_payment' && isValidVpa(o.upiId)
     ? { ...o, upiUri: buildUpiUri({ upiId: o.upiId, payeeName: o.payeeName, amount: o.total, note: o.upiNote }) }
     : o;
 }
@@ -76,8 +77,9 @@ function validateMenu(input: unknown): { menu?: Menu; error?: string } {
     ids.add(it.id);
     items.push({ id: clean(it.id, 64), name: clean(it.name, 80), category: clean(it.category, 40) || 'Menu', variant: clean(it.variant, 60) || undefined, price: price.toFixed(2), available: it.available !== false });
   }
+  const instagram = instagramUrl(m.instagram) ?? undefined;
   const quickNotes = Array.isArray(m.quickNotes) ? [...new Set(m.quickNotes.map((n) => clean(n, 30)).filter(Boolean))].slice(0, 12) : undefined;
-  return { menu: { updatedAt: 0, business: { name: clean(m.business.name, 60) || 'Bowl Sowl', upiId: m.business.upiId.trim() }, items, ...(quickNotes ? { quickNotes } : {}) } };
+  return { menu: { updatedAt: 0, business: { name: clean(m.business.name, 60) || 'Bowl Sowl', upiId: m.business.upiId.trim() }, items, ...(quickNotes ? { quickNotes } : {}), ...(instagram ? { instagram } : {}) } };
 }
 
 /* ---- order queue: one small key per open order (no shared list → no lost updates) ---- */
@@ -98,7 +100,7 @@ async function leaveQueue(kv: KV, o: Order) {
 
 async function notifyNewSelfOrder(kv: KV, env: Env, o: Order) {
   await notifyOwner(kv, env, {
-    title: `🧾 Self-order #${o.token} – ${o.method === 'cash' ? 'collect cash' : 'check UPI payment'} ${fmtMoney(o.total)}`,
+    title: `🧾 Self-order #${o.token} – ${o.method === 'cash' ? 'collect cash' : o.method === 'later' ? 'pays at pickup' : 'check UPI payment'} ${fmtMoney(o.total)}`,
     body: `${o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}${o.note ? ` · Note: ${o.note}` : ''}`,
     tag: o.id,
     url: '#/queue',
@@ -228,7 +230,7 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       const menu = await kv.get<Menu>('menu');
       if (!menu || !menu.items.length) return fail(409, 'The menu is empty. Publish your menu from the owner phone first.');
       const pay = r.method;
-      if (pay !== 'upi' && pay !== 'cash') return fail(400, 'Choose UPI or cash');
+      if (pay !== 'upi' && pay !== 'cash' && pay !== 'later') return fail(400, 'Choose UPI, cash or pay later');
       const kiosk = r.source === 'kiosk';
       if (pay === 'upi' && !isValidVpa(menu.business.upiId)) return fail(409, 'Set your UPI ID in Settings first.');
       let phone: string | undefined;
@@ -301,6 +303,11 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       if (act[2] === 'paid') {
         if (o.status === 'paid') return json(200, { order: o }); // double tap is harmless
         if (o.status !== 'awaiting_payment') return fail(409, 'This order was cancelled');
+        // How it was actually paid: needed for pay-later orders; also lets a "cash" order be paid by UPI and vice versa.
+        const how = (await body<{ method?: string }>())?.method;
+        if (how !== undefined && how !== 'cash' && how !== 'upi') return fail(400, 'Paid by cash or UPI?');
+        if (o.method === 'later' && !how) return fail(400, 'Choose how the customer paid: cash or UPI', { code: 'HOW_PAID' });
+        if (how) o.method = how;
         o.status = 'paid';
         o.paidAt = now;
         o.updatedAt = now;

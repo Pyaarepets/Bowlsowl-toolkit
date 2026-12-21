@@ -294,3 +294,52 @@ describe('order queue, notes and order numbers', () => {
     expect(receiptText(o)).toContain(`Order #1 (${o.id})`);
   });
 });
+
+describe('pay later (at pickup)', () => {
+  it('is unpaid with a QR ready; paying records how the money actually came', async () => {
+    const o = (await order({ method: 'later', source: 'kiosk' })).data.order;
+    expect(o.status).toBe('awaiting_payment');
+    expect(o.method).toBe('later');
+    expect(o.upiUri).toContain('am=257.50'); // QR ready in case they pay by UPI at pickup
+    expect(receiptText(o)).toContain('(Payment pending)');
+    const no = await call('POST', `/admin/orders/${o.id}/paid`, {}, T);
+    expect(no.status).toBe(400);
+    expect(no.data.code).toBe('HOW_PAID');
+    expect((await call('POST', `/admin/orders/${o.id}/paid`, { method: 'card' }, T)).status).toBe(400);
+    const paid = (await call('POST', `/admin/orders/${o.id}/paid`, { method: 'cash' }, T)).data.order;
+    expect(paid.status).toBe('paid');
+    expect(paid.method).toBe('cash');
+    expect(paid.visitNo).toBe(1);
+    expect(receiptText(paid)).toContain('(Cash)');
+  });
+
+  it('counts in the right cash / UPI total once paid, never before', async () => {
+    const days = async () => (await call('GET', '/admin/finance/days?from=2026-12-01&to=2026-12-01', undefined, T)).data.days;
+    const o = (await order({ method: 'later' })).data.order;
+    expect(await days()).toEqual([]);
+    await call('POST', `/admin/orders/${o.id}/paid`, { method: 'upi' }, T);
+    const [d] = await days();
+    expect(d.upi).toEqual({ orders: 1, amount: '257.50' });
+    expect(d.cash).toEqual({ orders: 0, amount: '0.00' });
+  });
+
+  it('a "cash" self-order paid by QR instead is recorded as UPI', async () => {
+    const o = (await order({ method: 'cash', source: 'kiosk' })).data.order;
+    expect((await call('POST', `/admin/orders/${o.id}/paid`, { method: 'upi' }, T)).data.order.method).toBe('upi');
+  });
+
+  it('instagram link: from @name, name or profile link; anything else is ignored', async () => {
+    const { instagramUrl } = await import('../src/shared/ordering');
+    expect(instagramUrl('@bowl.sowl')).toBe('https://instagram.com/bowl.sowl');
+    expect(instagramUrl('bowlsowl')).toBe('https://instagram.com/bowlsowl');
+    expect(instagramUrl('https://www.instagram.com/bowlsowl/?igsh=abc123')).toBe('https://instagram.com/bowlsowl');
+    expect(instagramUrl('instagram.com/bowlsowl')).toBe('https://instagram.com/bowlsowl');
+    expect(instagramUrl('https://evil.example/bowlsowl')).toBeNull();
+    expect(instagramUrl('https://instagram.com/p/xyz')).toBeNull();
+    expect(instagramUrl('javascript:alert(1)')).toBeNull();
+    await call('PUT', '/admin/menu', { ...MENU, instagram: 'https://evil.example/x' }, T);
+    expect((await call('GET', '/admin/menu', undefined, T)).data.instagram).toBeUndefined();
+    await call('PUT', '/admin/menu', { ...MENU, instagram: '@bowlsowl' }, T);
+    expect((await call('GET', '/admin/menu', undefined, T)).data.instagram).toBe('https://instagram.com/bowlsowl');
+  });
+});

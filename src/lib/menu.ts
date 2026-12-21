@@ -1,6 +1,6 @@
 import type { AppData } from './useData';
 import { parseDec } from './decimal';
-import { DEFAULT_QUICK_NOTES, type Menu, type MenuItem } from '../shared/ordering';
+import { DEFAULT_QUICK_NOTES, instagramUrl, type Menu, type MenuItem } from '../shared/ordering';
 
 /** Settings text "Less sweet, Parcel" → ['Less sweet', 'Parcel']; empty = the defaults. */
 export function quickNotesFrom(text: string | undefined): string[] {
@@ -27,5 +27,5 @@ export function buildMenu(data: Pick<AppData, 'recipes' | 'settings'>): { menu: 
     items.push({ id: r.id, name: r.productName, category: r.category, variant: r.variant || undefined, price: price.toFixed(2), available: true });
   }
   items.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
-  return { menu: { updatedAt: 0, business: { name: data.settings.businessName || 'Bowl Sowl', upiId: (data.settings.upiId || '').trim() }, items, quickNotes: quickNotesFrom(data.settings.quickNotes) }, problems };
+  return { menu: { updatedAt: 0, business: { name: data.settings.businessName || 'Bowl Sowl', upiId: (data.settings.upiId || '').trim() }, items, quickNotes: quickNotesFrom(data.settings.quickNotes), ...(instagramUrl(data.settings.instagram) ? { instagram: instagramUrl(data.settings.instagram)! } : {}) }, problems };
 }

@@ -55,7 +55,7 @@ export default function CustomerMode() {
     if (exit) return;
     const busyOrder = step !== 'menu' || Object.keys(cart).length > 0;
     if (!busyOrder) return;
-    const wait = step === 'thanks' ? THANKS_MS : step === 'upi' ? 3 * IDLE_MS : IDLE_MS;
+    const wait = step === 'thanks' ? (menu?.instagram ? 2 * THANKS_MS : THANKS_MS) : step === 'upi' ? 3 * IDLE_MS : IDLE_MS;
     const t = setTimeout(reset, Math.max(0, lastTouch + wait - Date.now()));
     return () => clearTimeout(t);
   }, [step, cart, lastTouch, reset, exit]);
@@ -133,8 +133,20 @@ export default function CustomerMode() {
         <div className="token-big" aria-label="Your order number">#{order.token}</div>
         {order.method === 'cash'
           ? <div className="alert warn">💵 Please pay <b>{money(new Decimal(order.total))}</b> in cash at the counter.</div>
-          : <div className="alert">📱 Please show your UPI payment screen at the counter.</div>}
+          : order.method === 'later'
+            ? <div className="alert warn">🕐 Pay <b>{money(new Decimal(order.total))}</b> when you collect your order – cash or UPI.</div>
+            : <div className="alert">📱 Please show your UPI payment screen at the counter.</div>}
         <p>We'll call <b>#{order.token}</b> when your order is ready. 🥣</p>
+        {menu?.instagram && (
+          <div className="insta-card">
+            <Qr text={menu.instagram} size={132} label="QR code to open our Instagram page" />
+            <div>
+              <b>📸 Follow us on Instagram</b>
+              <span className="small">Scan with your phone camera</span>
+              <span className="small muted">{menu.instagram.replace(/^https:\/\//, '')}</span>
+            </div>
+          </div>
+        )}
         <button className="btn primary block" onClick={reset} autoFocus>Start a new order</button>
       </div>
     );
@@ -158,8 +170,9 @@ export default function CustomerMode() {
         {summary}
         {err && <div className="alert error" style={{ marginTop: 12 }}>{err}</div>}
         <div className="kiosk-paybtns">
-          <button className="btn primary" disabled={busy} onClick={() => place('upi')}>📱 Pay by UPI<small>Scan a QR with your phone</small></button>
+          <button className="btn primary" disabled={busy} onClick={() => place('upi')}>📱 Pay online now · {money(total)}<small>Scan a QR with your phone</small></button>
           <button className="btn" disabled={busy} onClick={() => place('cash')}>💵 Pay cash<small>at the counter</small></button>
+          <button className="btn ghost pay-later" disabled={busy} onClick={() => place('later')}>🕐 Pay later<small>when you collect your order</small></button>
         </div>
       </>
     );
