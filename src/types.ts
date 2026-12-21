@@ -191,6 +191,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultRounding: 'end9',
   businessName: 'Bowl Sowl',
   upiId: 'BHARATPE2D0D0P9K5W22344@unitype',
+  instagram: 'https://instagram.com/bowlsowl.in',
   acceptingOrders: true,
   menuMessage: '',
 };

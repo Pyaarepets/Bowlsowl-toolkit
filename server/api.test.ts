@@ -334,6 +334,7 @@ describe('pay later (at pickup)', () => {
     expect(instagramUrl('bowlsowl')).toBe('https://instagram.com/bowlsowl');
     expect(instagramUrl('https://www.instagram.com/bowlsowl/?igsh=abc123')).toBe('https://instagram.com/bowlsowl');
     expect(instagramUrl('instagram.com/bowlsowl')).toBe('https://instagram.com/bowlsowl');
+    expect(instagramUrl('https://www.instagram.com/bowlsowl.in?knvt=YW5oNnJmdnd4ZHUx&utm_source=qr')).toBe('https://instagram.com/bowlsowl.in');
     expect(instagramUrl('https://evil.example/bowlsowl')).toBeNull();
     expect(instagramUrl('https://instagram.com/p/xyz')).toBeNull();
     expect(instagramUrl('javascript:alert(1)')).toBeNull();
