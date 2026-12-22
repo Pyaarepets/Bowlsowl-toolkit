@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bowl Sowl · ₹1 UPI test</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8f1ea; color: #2b2118; }
+  main { max-width: 420px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; color: #2f4d2a; }
+  p { line-height: 1.45; }
+  .amt { font-size: 2.4rem; font-weight: 700; text-align: center; margin: 14px 0; }
+  a.btn { display: block; text-align: center; text-decoration: none; padding: 16px; margin: 10px 0; border-radius: 12px; font-size: 1.1rem; font-weight: 600; background: #fff; color: #2b2118; border: 1px solid #d9c9b6; }
+  a.btn.main { background: #2f4d2a; color: #fff; border-color: #2f4d2a; }
+  small { color: #6d5c4d; }
+  h2 { font-size: 1rem; margin: 22px 0 4px; }
+  .box { background: #fff; border-radius: 12px; padding: 12px 14px; border: 1px solid #eadccd; }
+</style>
+</head>
+<body>
+<main>
+  <h1>₹1 UPI test</h1>
+  <p><small>Only for checking that “Pay now” opens your UPI app. Nothing is recorded in the app.</small></p>
+  <div class="amt">₹1.00</div>
+
+  <h2>Test A · any UPI app</h2>
+  <a class="btn main" id="a">📱 Pay ₹1 – open UPI app</a>
+  <h2>Test B · same, with an order reference</h2>
+  <a class="btn" id="b">📱 Pay ₹1 (with reference)</a>
+
+  <h2>iPhone: open a specific app</h2>
+  <a class="btn" id="phonepe">PhonePe</a>
+  <a class="btn" id="gpay">Google Pay</a>
+  <a class="btn" id="paytm">Paytm</a>
+
+  <h2>Please tell me</h2>
+  <div class="box"><small>
+    1. Which buttons opened a UPI app?<br>
+    2. Did it show <b>₹1</b> filled in, and your shop’s name?<br>
+    3. Did the ₹1 payment go through, or did the app show an error (e.g. “limit exceeded” or “payment declined for security reasons”)? Send a screenshot of any error.
+  </small></div>
+</main>
+<script>
+  var pa = 'BHARATPE2D0D0P9K5W22344@unitype';
+  var q = 'pa=' + pa + '&pn=' + encodeURIComponent('Bowl Sowl') + '&am=1.00&cu=INR&tn=' + encodeURIComponent('Bowl Sowl test');
+  var ref = '&tr=BSTEST' + Date.now().toString(36).toUpperCase();
+  document.getElementById('a').href = 'upi://pay?' + q;
+  document.getElementById('b').href = 'upi://pay?' + q + ref;
+  document.getElementById('phonepe').href = 'phonepe://pay?' + q;
+  document.getElementById('gpay').href = 'gpay://upi/pay?' + q;
+  document.getElementById('paytm').href = 'paytmmp://pay?' + q;
+</script>
+</body>
+</html>
