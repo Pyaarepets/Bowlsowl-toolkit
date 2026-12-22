@@ -25,6 +25,8 @@ import Queue from './pages/Queue';
 import CustomerMode from './pages/CustomerMode';
 import { useCustomerMode } from './lib/customerMode';
 import { useQueue } from './lib/useQueue';
+import { ShopPoster } from './components/ScanToOrder';
+import { instagramUrl } from './shared/ordering';
 
 const NAV = [
   ['counter', 'Counter', 'orders'],
@@ -36,7 +38,7 @@ const NAV = [
 ] as const;
 
 /** Pages reached from the More menu keep "More" highlighted. */
-const UNDER_MORE = ['more', 'finance', 'settings'];
+const UNDER_MORE = ['more', 'finance', 'settings', 'poster'];
 
 export default function App() {
   const route = useRoute();
@@ -76,6 +78,7 @@ export default function App() {
   else if (section === 'recipes') page = <Recipes data={data} />;
   else if (section === 'inventory') page = <Inventory data={data} />;
   else if (section === 'reports') page = <Reports data={data} />;
+  else if (section === 'poster') page = <ShopPoster instagram={instagramUrl(data.settings.instagram) ?? undefined} />;
   else if (section === 'settings') page = <SettingsPage data={data} server={access.server} />;
   else if (section === 'more') page = <More />;
   else if (section === 'finance') page = <Finance tab={id} data={data} server={access.server} />;

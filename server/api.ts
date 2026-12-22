@@ -7,7 +7,8 @@ import { handleFinance, statsOnOrder } from './finance';
 import { handleBackup } from './backup';
 import {
   MAX_LINES, MAX_QTY, PREP_STEPS, buildUpiUri, cashChange, instagramUrl, istDay, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
-  type CreateOrderRequest, type Customer, type Menu, type MenuItem, type Order, type PrepStatus, type QueueResponse,
+  QR_IP_WINDOW_MS, QR_MAX_OPEN_PER_PHONE, QR_MAX_PER_IP,
+  type CreateOrderRequest, type Customer, type OrderSource, type PublicMenu, type PublicOrder, type PublicOrderResponse, type ShopConfig, type Menu, type MenuItem, type Order, type PrepStatus, type QueueResponse,
 } from '../src/shared/ordering';
 
 export interface Env extends PushEnv {
@@ -100,7 +101,7 @@ async function leaveQueue(kv: KV, o: Order) {
 
 async function notifyNewSelfOrder(kv: KV, env: Env, o: Order) {
   await notifyOwner(kv, env, {
-    title: `🧾 Self-order #${o.token} – ${o.method === 'cash' ? 'collect cash' : o.method === 'later' ? 'pays at pickup' : 'check UPI payment'} ${fmtMoney(o.total)}`,
+    title: `${o.source === 'qr' ? '📱 QR order' : '🧾 Self-order'} #${o.token} – ${o.method === 'cash' ? 'collect cash' : o.method === 'later' ? 'pays at pickup' : 'check UPI payment'} ${fmtMoney(o.total)}`,
     body: `${o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}${o.note ? ` · Note: ${o.note}` : ''}`,
     tag: o.id,
     url: '#/queue',
@@ -168,6 +169,177 @@ async function notifyPaid(kv: KV, env: Env, o: Order) {
   }).catch((e) => console.error(e));
 }
 
+/** Create an order (counter, kiosk or QR). Returns the saved order, or an error response. */
+async function placeOrder(kv: KV, env: Env, now: number, r: CreateOrderRequest | null, src: OrderSource): Promise<Order | Response> {
+  if (!r) return fail(400, 'Invalid request');
+  const menu = await kv.get<Menu>('menu');
+  if (!menu || !menu.items.length) return fail(409, 'The menu is empty. Publish your menu from the owner phone first.');
+  const pay = r.method;
+  if (pay !== 'upi' && pay !== 'cash' && pay !== 'later') return fail(400, 'Choose UPI, cash or pay later');
+  const kiosk = src !== 'counter'; // the customer placed it: staff confirm the payment
+  if (pay === 'upi' && !isValidVpa(menu.business.upiId)) return fail(409, 'Set your UPI ID in Settings first.');
+  let phone: string | undefined;
+  if (src === 'qr' && !normalizePhone(r.phone ?? '')) return fail(400, 'Enter your 10-digit mobile number', { code: 'PHONE' });
+  if (r.phone !== undefined && r.phone !== '') {
+    const p = normalizePhone(r.phone);
+    if (!p) return fail(400, 'Enter a valid 10-digit mobile number');
+    phone = p;
+  }
+  if (!Array.isArray(r.items) || !r.items.length) return fail(400, 'Add at least one item');
+  if (r.items.length > MAX_LINES) return fail(400, 'Too many items');
+  const byId = new Map(menu.items.map((i) => [i.id, i]));
+  const merged = new Map<string, number>();
+  for (const l of r.items) {
+    const qty = Number(l?.qty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return fail(400, `Quantity must be 1–${MAX_QTY}`);
+    merged.set(String(l.id), (merged.get(String(l.id)) ?? 0) + qty);
+  }
+  let total = new Decimal(0);
+  const items = [];
+  for (const [id, qty] of merged) {
+    const it = byId.get(id);
+    if (!it || !it.available) return fail(409, 'An item is no longer on the menu. Refresh the menu.', { code: 'MENU_CHANGED' });
+    if (qty > MAX_QTY) return fail(400, `Quantity must be 1–${MAX_QTY}`);
+    const line = new Decimal(it.price).mul(qty); // price always from the published menu
+    total = total.add(line);
+    items.push({ id, name: it.name, ...(it.variant ? { variant: it.variant } : {}), price: it.price, qty, lineTotal: line.toFixed(2) });
+  }
+  // Returning customer: reuse the saved name when staff didn't type one.
+  let name = clean(r.name, 60) || undefined;
+  // (Not for QR orders: a stranger typing a number must never see the saved name.)
+  if (phone && !name && src !== 'qr') name = (await kv.get<Customer>(`customers/${phone}`))?.name;
+  let id = newOrderId(now);
+  while (await kv.get(orderKey(id))) id = newOrderId(now);
+  const o: Order = {
+    id, createdAt: now, updatedAt: now,
+    // Self-orders are never marked paid by the customer: staff confirm the UPI money or take the cash.
+    status: pay === 'cash' && !kiosk ? 'paid' : 'awaiting_payment',
+    method: pay,
+    source: src,
+    ...(src === 'qr' ? { viewKey: randomBytes(12).toString('base64url') } : {}),
+    token: await nextToken(kv, now),
+    prep: 'new',
+    prepAt: now,
+    customer: { phone, name },
+    items, total: total.toFixed(2), note: clean(r.note, 200) || undefined,
+    upiNote: `${menu.business.name} ${id}`.slice(0, 50), upiId: menu.business.upiId, payeeName: menu.business.name,
+  };
+  if (pay === 'cash' && !kiosk && r.cashGiven !== undefined && r.cashGiven !== null && String(r.cashGiven).trim() !== '') {
+    const c = cashChange(o.total, String(r.cashGiven));
+    if (!c) return fail(400, 'Enter the cash received as a number, e.g. 500');
+    if (Number(c.short) > 0) return fail(400, `Cash received is ₹${c.short} less than the total ₹${o.total}`);
+    o.cashGiven = Number(r.cashGiven).toFixed(2);
+    o.change = c.change;
+  }
+  if (o.status === 'paid') {
+    o.paidAt = now;
+    o.visitNo = await recordVisit(kv, o, now);
+  }
+  await kv.set(orderKey(id), o);
+  await kv.set(queueKey(id), { id, at: now });
+  if (o.status === 'paid') {
+    await statsOnOrder(kv, o, 1);
+    await notifyPaid(kv, env, o);
+  } else if (kiosk) await notifyNewSelfOrder(kv, env, o);
+  return o;
+}
+
+/* ---------------- Scan to order: public part (customer's own phone) ---------------- */
+
+const SHOP_KEY = 'shop/config';
+function newShopCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from(randomBytes(8), (b) => alphabet[b % alphabet.length]).join('');
+}
+/** The shop's QR settings; created (switched off) the first time the owner opens them. */
+async function shopConfig(kv: KV, now: number, create = false): Promise<ShopConfig | null> {
+  const c = await kv.get<ShopConfig>(SHOP_KEY);
+  if (c || !create) return c;
+  const fresh = { code: newShopCode(), accepting: false, updatedAt: now };
+  await kv.set(SHOP_KEY, fresh);
+  return fresh;
+}
+function publicMenu(menu: Menu | null, open: boolean): PublicMenu {
+  return {
+    open: open && !!menu?.items.some((i) => i.available),
+    name: menu?.business.name ?? 'Bowl Sowl',
+    items: open && menu ? menu.items.filter((i) => i.available).map(({ id, name, category, price }) => ({ id, name, category, price })) : [],
+    ...(menu?.quickNotes ? { quickNotes: menu.quickNotes } : {}),
+    ...(menu?.instagram ? { instagram: menu.instagram } : {}),
+  };
+}
+function publicOrder(o: Order, menu: Menu | null): PublicOrder {
+  const u = withUpi(o) as Order & { upiUri?: string };
+  return {
+    id: o.id, token: o.token, createdAt: o.createdAt, status: o.status, prep: o.prep ?? 'new', method: o.method, total: o.total,
+    name: o.customer.name, items: o.items.map(({ name, qty, lineTotal }) => ({ name, qty, lineTotal })), note: o.note, saysPaidAt: o.saysPaidAt,
+    ...(u.upiUri ? { upiUri: u.upiUri } : {}), upiId: o.upiId, payeeName: o.payeeName,
+    ...(menu?.instagram ? { instagram: menu.instagram } : {}),
+  };
+}
+/** The connection's IP, hashed (only used to slow down floods of fake orders; never stored in clear). */
+function clientKey(req: Request) {
+  const ip = req.headers.get('x-nf-client-connection-ip') || (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown';
+  return sha(`bowlsowl-ip|${ip}`).slice(0, 24);
+}
+
+async function handleShop(req: Request, path: string, method: string, url: URL, body: <T>() => Promise<T | null>, kv: KV, env: Env, now: number): Promise<Response | null> {
+  const m = path.match(/^\/shop\/([A-Z0-9]{8})\/(menu|orders)$/);
+  if (m) {
+    const cfg = await shopConfig(kv, now);
+    if (!cfg || !safeEq(m[1], cfg.code)) return fail(404, 'This QR code is no longer in use. Please ask at the counter for the new one.', { code: 'BAD_CODE' });
+    const menu = await kv.get<Menu>('menu');
+    if (m[2] === 'menu' && method === 'GET') return json(200, publicMenu(menu, cfg.accepting));
+    if (m[2] === 'orders' && method === 'POST') {
+      if (!cfg.accepting) return fail(409, 'Ordering from your phone is closed right now. Please order at the counter.', { code: 'CLOSED' });
+      const r = await body<CreateOrderRequest>();
+      const phone = normalizePhone(r?.phone ?? '');
+      if (!r || !phone) return fail(400, 'Enter your 10-digit mobile number', { code: 'PHONE' });
+      // Limits against fake orders: unfinished orders per mobile number, and new orders per connection.
+      const open = (await Promise.all((await kv.list('queue/open/')).map((k) => kv.get<Order>(orderKey(k.slice(k.lastIndexOf('/') + 1))))))
+        .filter((o): o is Order => !!o && o.source === 'qr' && o.customer.phone === phone && o.status !== 'cancelled' && o.prep !== 'done' && now - o.createdAt < 6 * 3600000);
+      if (open.length >= QR_MAX_OPEN_PER_PHONE) return fail(429, 'You already have an order being made. Please collect it first, or ask at the counter.', { code: 'TOO_MANY' });
+      const ipKey = `qr/ip/${clientKey(req)}`;
+      const recent = ((await kv.get<{ t: number[] }>(ipKey))?.t ?? []).filter((t) => now - t < QR_IP_WINDOW_MS);
+      if (recent.length >= QR_MAX_PER_IP) return fail(429, 'Too many orders from this phone. Please order at the counter.', { code: 'TOO_MANY' });
+      const o = await placeOrder(kv, env, now, { items: r.items, phone, name: r.name, note: r.note, method: r.method }, 'qr');
+      if (o instanceof Response) return o;
+      await kv.set(ipKey, { t: [...recent, now] });
+      return json(201, { order: publicOrder(o, menu), key: o.viewKey! } satisfies PublicOrderResponse);
+    }
+    return fail(405, 'Not allowed');
+  }
+
+  // The customer's status page: needs the order's secret key, so nobody can look up other orders.
+  const v = path.match(/^\/shop\/orders\/(BS-\d{6}-[A-Z0-9]{4})(?:\/(says-paid|pay-at-counter))?$/);
+  if (v) {
+    const o = await kv.get<Order>(orderKey(v[1]));
+    const k = url.searchParams.get('k') ?? '';
+    if (!o || !o.viewKey || !safeEq(k, o.viewKey)) return fail(404, 'Order not found');
+    const menu = await kv.get<Menu>('menu');
+    if (!v[2] && method === 'GET') return json(200, { order: publicOrder(o, menu), key: k } satisfies PublicOrderResponse);
+    if (v[2] && method === 'POST') {
+      if (o.status === 'awaiting_payment' && o.method === 'upi') {
+        if (v[2] === 'says-paid' && !o.saysPaidAt) {
+          // Only a note for the staff – the order stays unpaid until they see the money in the UPI app.
+          o.saysPaidAt = now;
+          o.updatedAt = now;
+          await kv.set(orderKey(o.id), o);
+          await notifyOwner(kv, env, { title: `📱 #${o.token} says paid ${fmtMoney(o.total)} – check UPI`, body: `${o.customer.name ?? 'Customer'} · ${o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}`, tag: o.id, url: '#/queue' }).catch((e) => console.error(e));
+        } else if (v[2] === 'pay-at-counter') {
+          o.method = 'later';
+          o.saysPaidAt = undefined;
+          o.updatedAt = now;
+          await kv.set(orderKey(o.id), o);
+        }
+      }
+      return json(200, { order: publicOrder(o, menu), key: k } satisfies PublicOrderResponse);
+    }
+    return fail(405, 'Not allowed');
+  }
+  return null;
+}
+
 /* ---------------- router ---------------- */
 
 export async function handle(req: Request, kv: KV, env: Env): Promise<Response> {
@@ -204,6 +376,7 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       return fail(401, 'Wrong PIN');
     }
 
+    if (path.startsWith('/shop/')) return (await handleShop(req, path, method, url, body, kv, env, now)) ?? fail(404, 'Not found');
     if (!path.startsWith('/admin/')) return fail(404, 'Not found');
     if (!checkToken(env, token, now)) return fail(401, 'Please log in again', { code: 'AUTH' });
 
@@ -223,77 +396,28 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       return json(200, { ok: true, updatedAt: now, items: v.menu.items.length });
     }
 
+    /* ---- Scan to order: the owner's switch, and a new code when the old QR must stop working ---- */
+    if (path === '/admin/shop' && method === 'GET') return json(200, await shopConfig(kv, now, true));
+    if (path === '/admin/shop' && method === 'PUT') {
+      const r = await body<{ accepting?: boolean }>();
+      if (typeof r?.accepting !== 'boolean') return fail(400, 'Invalid request');
+      const c = (await shopConfig(kv, now, true))!;
+      const next = { ...c, accepting: r.accepting, updatedAt: now };
+      await kv.set(SHOP_KEY, next);
+      return json(200, next);
+    }
+    if (path === '/admin/shop/new-code' && method === 'POST') {
+      const c = (await shopConfig(kv, now, true))!;
+      const next = { ...c, code: newShopCode(), updatedAt: now };
+      await kv.set(SHOP_KEY, next);
+      return json(200, next);
+    }
+
     /* ---- orders ---- */
     if (path === '/admin/orders' && method === 'POST') {
       const r = await body<CreateOrderRequest>();
-      if (!r) return fail(400, 'Invalid request');
-      const menu = await kv.get<Menu>('menu');
-      if (!menu || !menu.items.length) return fail(409, 'The menu is empty. Publish your menu from the owner phone first.');
-      const pay = r.method;
-      if (pay !== 'upi' && pay !== 'cash' && pay !== 'later') return fail(400, 'Choose UPI, cash or pay later');
-      const kiosk = r.source === 'kiosk';
-      if (pay === 'upi' && !isValidVpa(menu.business.upiId)) return fail(409, 'Set your UPI ID in Settings first.');
-      let phone: string | undefined;
-      if (r.phone !== undefined && r.phone !== '') {
-        const p = normalizePhone(r.phone);
-        if (!p) return fail(400, 'Enter a valid 10-digit mobile number');
-        phone = p;
-      }
-      if (!Array.isArray(r.items) || !r.items.length) return fail(400, 'Add at least one item');
-      if (r.items.length > MAX_LINES) return fail(400, 'Too many items');
-      const byId = new Map(menu.items.map((i) => [i.id, i]));
-      const merged = new Map<string, number>();
-      for (const l of r.items) {
-        const qty = Number(l?.qty);
-        if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return fail(400, `Quantity must be 1–${MAX_QTY}`);
-        merged.set(String(l.id), (merged.get(String(l.id)) ?? 0) + qty);
-      }
-      let total = new Decimal(0);
-      const items = [];
-      for (const [id, qty] of merged) {
-        const it = byId.get(id);
-        if (!it || !it.available) return fail(409, 'An item is no longer on the menu. Refresh the menu.', { code: 'MENU_CHANGED' });
-        if (qty > MAX_QTY) return fail(400, `Quantity must be 1–${MAX_QTY}`);
-        const line = new Decimal(it.price).mul(qty); // price always from the published menu
-        total = total.add(line);
-        items.push({ id, name: it.name, ...(it.variant ? { variant: it.variant } : {}), price: it.price, qty, lineTotal: line.toFixed(2) });
-      }
-      // Returning customer: reuse the saved name when staff didn't type one.
-      let name = clean(r.name, 60) || undefined;
-      if (phone && !name) name = (await kv.get<Customer>(`customers/${phone}`))?.name;
-      let id = newOrderId(now);
-      while (await kv.get(orderKey(id))) id = newOrderId(now);
-      const o: Order = {
-        id, createdAt: now, updatedAt: now,
-        // Self-orders are never marked paid by the customer: staff confirm the UPI money or take the cash.
-        status: pay === 'cash' && !kiosk ? 'paid' : 'awaiting_payment',
-        method: pay,
-        source: kiosk ? 'kiosk' : 'counter',
-        token: await nextToken(kv, now),
-        prep: 'new',
-        prepAt: now,
-        customer: { phone, name },
-        items, total: total.toFixed(2), note: clean(r.note, 200) || undefined,
-        upiNote: `${menu.business.name} ${id}`.slice(0, 50), upiId: menu.business.upiId, payeeName: menu.business.name,
-      };
-      if (pay === 'cash' && !kiosk && r.cashGiven !== undefined && r.cashGiven !== null && String(r.cashGiven).trim() !== '') {
-        const c = cashChange(o.total, String(r.cashGiven));
-        if (!c) return fail(400, 'Enter the cash received as a number, e.g. 500');
-        if (Number(c.short) > 0) return fail(400, `Cash received is ₹${c.short} less than the total ₹${o.total}`);
-        o.cashGiven = Number(r.cashGiven).toFixed(2);
-        o.change = c.change;
-      }
-      if (o.status === 'paid') {
-        o.paidAt = now;
-        o.visitNo = await recordVisit(kv, o, now);
-      }
-      await kv.set(orderKey(id), o);
-      await kv.set(queueKey(id), { id, at: now });
-      if (o.status === 'paid') {
-        await statsOnOrder(kv, o, 1);
-        await notifyPaid(kv, env, o);
-      } else if (kiosk) await notifyNewSelfOrder(kv, env, o);
-      return json(201, { order: withUpi(o) });
+      const o = await placeOrder(kv, env, now, r, r?.source === 'kiosk' ? 'kiosk' : 'counter');
+      return o instanceof Response ? o : json(201, { order: withUpi(o) });
     }
 
     const act = path.match(/^\/admin\/orders\/(BS-\d{6}-[A-Z0-9]{4})\/(paid|cancel)$/);

@@ -8,7 +8,7 @@ import { ApiError, api, ownerToken, type OrderWithUpi } from '../lib/api';
 import { monthStats, shiftMonth } from '../lib/sales';
 import { Decimal, money, pct } from '../lib/decimal';
 import { download, fmtDateTime, toCsv, today } from '../lib/csv';
-import { monthKey, paymentLabel, receiptItemName, STATUS_LABEL, type PaidMethod, type Customer, type Order } from '../shared/ordering';
+import { SOURCE_LABEL, monthKey, paymentLabel, receiptItemName, STATUS_LABEL, type PaidMethod, type Customer, type Order } from '../shared/ordering';
 import type { ServerState } from '../lib/ownerSync';
 import { waReceipt } from './Counter';
 
@@ -244,7 +244,7 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
                         </div>
                         <div className="order-row-items">{o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}</div>
                         {o.note && <div className="order-row-note">📝 {o.note}</div>}
-                        <div className="order-row-meta small muted">{o.token ? `#${o.token} · ` : ''}{shortTime(o.paidAt ?? o.createdAt)} · {o.id}{o.source === 'kiosk' ? ' · self-order' : ''}</div>
+                        <div className="order-row-meta small muted">{o.token ? `#${o.token} · ` : ''}{shortTime(o.paidAt ?? o.createdAt)} · {o.id}{o.source && SOURCE_LABEL[o.source] ? ` · ${SOURCE_LABEL[o.source]}` : ''}</div>
                         <div className="order-row-actions">
                           <span className={'badge ' + (o.status === 'paid' ? 'green' : o.status === 'cancelled' ? '' : 'amber')}>{paymentLabel(o)}</span>
                           {o.status === 'awaiting_payment' && (

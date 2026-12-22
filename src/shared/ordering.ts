@@ -67,7 +67,8 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
 };
 
 /** Payment status in words – an unpaid cash order is a self-order waiting for cash at the counter. */
-export function paymentLabel(o: Pick<Order, 'status' | 'method'>): string {
+export function paymentLabel(o: Pick<Order, 'status' | 'method'> & { saysPaidAt?: number }): string {
+  if (o.status === 'awaiting_payment' && o.method === 'upi' && o.saysPaidAt) return 'Customer says paid – check UPI';
   if (o.status === 'awaiting_payment') return o.method === 'cash' ? 'Collect cash' : o.method === 'later' ? 'Payment pending' : 'Check UPI payment';
   if (o.status === 'paid') return o.method === 'cash' ? 'Cash' : 'UPI';
   return STATUS_LABEL[o.status];
@@ -77,8 +78,9 @@ export function paymentLabel(o: Pick<Order, 'status' | 'method'>): string {
 export type PrepStatus = 'new' | 'making' | 'ready' | 'done';
 export const PREP_STEPS: PrepStatus[] = ['new', 'making', 'ready', 'done'];
 export const PREP_LABEL: Record<PrepStatus, string> = { new: 'New', making: 'Making', ready: 'Ready', done: 'Done' };
-/** Where the order was placed: by staff at the counter, or by the customer on the self-order screen. */
-export type OrderSource = 'counter' | 'kiosk';
+/** Where the order was placed: by staff at the counter, on the self-order screen (kiosk), or on the customer's own phone (qr). */
+export type OrderSource = 'counter' | 'kiosk' | 'qr';
+export const SOURCE_LABEL: Record<OrderSource, string> = { counter: '', kiosk: 'self-order', qr: 'QR order' };
 /** Orders older than this (minutes) are highlighted in the queue. */
 export const QUEUE_LATE_MINUTES = 10;
 
@@ -118,6 +120,10 @@ export interface Order {
   /** Cash orders: amount the customer gave and the change returned (₹). */
   cashGiven?: string;
   change?: string;
+  /** QR orders: secret for the customer's status page (never shown to anyone else). */
+  viewKey?: string;
+  /** QR orders: when the customer tapped "I have paid" – staff still check the UPI app. */
+  saysPaidAt?: number;
 }
 
 export interface Customer {
@@ -143,6 +149,48 @@ export interface CreateOrderRequest {
   /** 'kiosk' = placed by the customer on the self-order screen (payment is then checked by staff). */
   source?: OrderSource;
 }
+
+/* ---------------- Scan to order (customer's own phone) ---------------- */
+
+/** Owner's switch and the secret code in the shop's QR link (/o/<code>). */
+export interface ShopConfig {
+  code: string;
+  accepting: boolean;
+  updatedAt: number;
+}
+/** What the customer's phone gets: the menu without anything internal (no variants / recipe names). */
+export interface PublicMenu {
+  open: boolean;
+  name: string;
+  items: { id: string; name: string; category: string; price: string }[];
+  quickNotes?: string[];
+  instagram?: string;
+}
+/** The customer's view of their order (status page). */
+export interface PublicOrder {
+  id: string;
+  token?: number;
+  createdAt: number;
+  status: OrderStatus;
+  prep: PrepStatus;
+  method: PaymentMethod;
+  total: string;
+  name?: string;
+  items: { name: string; qty: number; lineTotal: string }[];
+  note?: string;
+  saysPaidAt?: number;
+  upiUri?: string;
+  upiId: string;
+  payeeName: string;
+  instagram?: string;
+}
+export interface PublicOrderResponse { order: PublicOrder; key: string }
+/** Unfinished QR orders allowed per mobile number, and new QR orders per phone connection in 30 minutes. */
+export const QR_MAX_OPEN_PER_PHONE = 2;
+export const QR_MAX_PER_IP = 6;
+export const QR_IP_WINDOW_MS = 30 * 60000;
+/** Shop codes: 8 letters/digits that are easy to read. */
+export const SHOP_CODE_RE = /^[A-HJ-NP-Z2-9]{8}$/;
 
 export interface QueueResponse {
   open: Order[]; // oldest first

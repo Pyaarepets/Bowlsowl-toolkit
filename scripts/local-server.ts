@@ -48,7 +48,8 @@ createServer(async (req, res) => {
   }
   let file = normalize(join(ROOT, decodeURIComponent(url.pathname)));
   if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
-  if (!existsSync(file) || url.pathname === '/') file = join(ROOT, 'index.html');
+  if (url.pathname.startsWith('/o/')) file = join(ROOT, 'order.html'); // Scan to order (same as netlify.toml)
+  else if (!existsSync(file) || url.pathname === '/') file = join(ROOT, 'index.html');
   try {
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });

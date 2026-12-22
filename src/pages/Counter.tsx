@@ -65,7 +65,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
     api.menu().then(setMenu).catch((e: ApiError) => setMenuErr(e.message));
   }, []);
   const loadPending = useCallback(() => {
-    api.orders().then((r) => setPending(r.orders.filter((o) => o.status === 'awaiting_payment' && o.method === 'upi' && o.source !== 'kiosk'))).catch(() => {});
+    api.orders().then((r) => setPending(r.orders.filter((o) => o.status === 'awaiting_payment' && o.method === 'upi' && (o.source ?? 'counter') === 'counter'))).catch(() => {});
   }, []);
   useEffect(() => { loadMenu(); loadPending(); }, [loadMenu, loadPending]);
 

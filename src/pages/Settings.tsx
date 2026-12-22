@@ -12,6 +12,7 @@ import { CloudBackupCard } from '../components/CloudBackup';
 import { backupNow } from '../lib/cloudBackup';
 import { InstallCard } from '../components/PwaPrompts';
 import { OnlineOrderingCard } from '../components/OnlineOrdering';
+import { ScanToOrderCard } from '../components/ScanToOrder';
 import type { ServerState } from '../lib/ownerSync';
 import type { CostingMethod, RoundingMode } from '../types';
 
@@ -53,6 +54,7 @@ export default function SettingsPage({ data, server }: { data: AppData; server: 
       {msg && <div className={'alert ' + msg.kind}>{msg.text}</div>}
       <div className="grid grid-2">
         <OnlineOrderingCard data={data} server={server} />
+        <ScanToOrderCard />
         <InstallCard />
         <div className="card">
           <h2 style={{ marginBottom: 12 }}>Costing method</h2>

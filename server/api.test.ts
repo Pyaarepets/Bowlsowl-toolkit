@@ -344,3 +344,104 @@ describe('pay later (at pickup)', () => {
     expect((await call('GET', '/admin/menu', undefined, T)).data.instagram).toBe('https://instagram.com/bowlsowl');
   });
 });
+
+describe('scan to order (customer phone)', () => {
+  const shop = async () => (await call('GET', '/admin/shop', undefined, T)).data;
+  const open = async () => { const c = await shop(); await call('PUT', '/admin/shop', { accepting: true }, T); return c.code as string; };
+  const qr = (code: string, o: Record<string, unknown> = {}, ip = '1.2.3.4') => handle(
+    new Request(`https://bowlsowl.test/api/shop/${code}/orders`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-nf-client-connection-ip': ip }, body: JSON.stringify({ items: [{ id: 'pb', qty: 1 }], phone: '9876543210', method: 'upi', ...o }) }),
+    kv, env,
+  ).then(async (r) => ({ status: r.status, data: (await r.json()) as any }));
+
+  it('starts switched off with a secret code; the owner settings need the PIN', async () => {
+    expect((await call('GET', '/admin/shop')).status).toBe(401);
+    const c = await shop();
+    expect(c.code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    expect(c.accepting).toBe(false);
+    expect((await shop()).code).toBe(c.code); // stays the same
+    const m = await call('GET', `/shop/${c.code}/menu`);
+    expect(m.data.open).toBe(false);
+    expect(m.data.items).toEqual([]);
+    expect((await qr(c.code)).data.code).toBe('CLOSED');
+    expect((await call('GET', '/shop/ABCDEFGH/menu')).data.code).toBe('BAD_CODE');
+  });
+
+  it('public menu: available items only, nothing internal', async () => {
+    await call('PUT', '/admin/menu', { ...MENU, items: MENU.items.map((i) => ({ ...i, variant: 'secret recipe' })), instagram: '@bowlsowl.in' }, T);
+    const m = (await call('GET', `/shop/${await open()}/menu`)).data;
+    expect(m.open).toBe(true);
+    expect(m.items.map((i: any) => i.id)).toEqual(['pb', 'oats']);
+    expect(JSON.stringify(m)).not.toContain('secret recipe');
+    expect(JSON.stringify(m)).not.toContain('upiId');
+    expect(m.instagram).toBe('https://instagram.com/bowlsowl.in');
+  });
+
+  it('order needs a mobile number; is never paid by the customer; status page needs the key', async () => {
+    const code = await open();
+    expect((await qr(code, { phone: '' })).data.code).toBe('PHONE');
+    const r = await qr(code, { name: 'Riya', note: 'Parcel' });
+    expect(r.status).toBe(201);
+    const { order: o, key } = r.data;
+    expect(o.token).toBe(1);
+    expect(o.status).toBe('awaiting_payment');
+    expect(o.upiUri).toContain('am=79.00');
+    expect(JSON.stringify(r.data)).not.toContain('9876543210'); // the phone number is not sent back
+    expect((await call('GET', `/shop/orders/${o.id}`)).status).toBe(404);
+    expect((await call('GET', `/shop/orders/${o.id}?k=wrong`)).status).toBe(404);
+    expect((await call('GET', `/shop/orders/${o.id}?k=${key}`)).data.order.prep).toBe('new');
+    // staff see it in the queue as a QR order
+    const q = (await call('GET', '/admin/queue', undefined, T)).data.open[0];
+    expect(q.source).toBe('qr');
+    expect(q.customer.phone).toBe('9876543210');
+    // "I have paid" is only a note for staff
+    const s = (await call('POST', `/shop/orders/${o.id}/says-paid?k=${key}`)).data.order;
+    expect(s.status).toBe('awaiting_payment');
+    expect(s.saysPaidAt).toBe(clock);
+    const { paymentLabel } = await import('../src/shared/ordering');
+    expect(paymentLabel((await call('GET', '/admin/queue', undefined, T)).data.open[0])).toBe('Customer says paid – check UPI');
+    // progress shows on the customer's page
+    await call('POST', `/admin/orders/${o.id}/prep`, { prep: 'ready' }, T);
+    expect((await call('GET', `/shop/orders/${o.id}?k=${key}`)).data.order.prep).toBe('ready');
+    await call('POST', `/admin/orders/${o.id}/paid`, {}, T);
+    expect((await call('GET', `/shop/orders/${o.id}?k=${key}`)).data.order.status).toBe('paid');
+  });
+
+  it('a returning customer\'s saved name is never shown to whoever types the number', async () => {
+    await order({ method: 'cash', name: 'Riya Sharma' });
+    const r = await qr(await open());
+    expect(r.data.order.name).toBeUndefined();
+    expect(JSON.stringify(r.data)).not.toContain('Riya');
+  });
+
+  it('"pay at the counter instead" turns a UPI order into pay later', async () => {
+    const { order: o, key } = (await qr(await open())).data;
+    const r = (await call('POST', `/shop/orders/${o.id}/pay-at-counter?k=${key}`)).data.order;
+    expect(r.method).toBe('later');
+    expect(r.upiUri).toBeTruthy(); // the QR is still there for paying at pickup
+  });
+
+  it('limits: 2 unfinished orders per mobile, 6 per connection in 30 min', async () => {
+    const code = await open();
+    expect((await qr(code)).status).toBe(201);
+    expect((await qr(code)).status).toBe(201);
+    const third = await qr(code);
+    expect(third.status).toBe(429);
+    expect(third.data.code).toBe('TOO_MANY');
+    for (let i = 0; i < 4; i++) expect((await qr(code, { phone: `98000000${10 + i}` })).status).toBe(201);
+    expect((await qr(code, { phone: '9800000099' })).status).toBe(429); // 7th from the same connection
+    expect((await qr(code, { phone: '9800000099' }, '5.6.7.8')).status).toBe(201); // another phone is fine
+    clock += 31 * 60000;
+    expect((await qr(code, { phone: '9800000098' })).status).toBe(201);
+  });
+
+  it('a new code stops the old QR; the switch closes ordering', async () => {
+    const code = await open();
+    const next = (await call('POST', '/admin/shop/new-code', undefined, T)).data;
+    expect(next.code).not.toBe(code);
+    expect(next.accepting).toBe(true);
+    expect((await qr(code)).data.code).toBe('BAD_CODE');
+    expect((await qr(next.code)).status).toBe(201);
+    await call('PUT', '/admin/shop', { accepting: false }, T);
+    expect((await qr(next.code)).data.code).toBe('CLOSED');
+  });
+});

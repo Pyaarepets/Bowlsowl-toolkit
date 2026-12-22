@@ -5,8 +5,21 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: './',
+  build: {
+    // the customer's Scan-to-order page (/o/<code>) is a separate small page without the back office
+    rollupOptions: { input: { main: 'index.html', order: 'order.html' } },
+  },
   plugins: [
     react(),
+    {
+      // customers' Scan-to-order page must not offer to install the owner app
+      name: 'order-page-no-manifest',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        const page = bundle['order.html'];
+        if (page?.type === 'asset') page.source = String(page.source).replace(/\s*<link rel="manifest"[^>]*>/, '');
+      },
+    },
     VitePWA({
       registerType: 'prompt', // ask before updating so an open form is never lost
       injectRegister: false,
@@ -39,7 +52,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
         importScripts: ['push-sw.js'],
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/pay\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/pay\//, /^\/o\//],
         cleanupOutdatedCaches: true,
       },
     }),

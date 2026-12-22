@@ -4,7 +4,7 @@ import { Modal } from '../components/ui';
 import { ApiError, api, type OrderWithUpi } from '../lib/api';
 import { Decimal, money } from '../lib/decimal';
 import { applyOrder, minutesWaiting, refreshQueue, useQueue } from '../lib/useQueue';
-import { PREP_LABEL, QUEUE_LATE_MINUTES, paymentLabel, type Order, type PaidMethod, type PrepStatus } from '../shared/ordering';
+import { PREP_LABEL, QUEUE_LATE_MINUTES, SOURCE_LABEL, paymentLabel, type Order, type PaidMethod, type PrepStatus } from '../shared/ordering';
 
 const NEXT: Record<Exclude<PrepStatus, 'done'>, { to: PrepStatus; label: string }> = {
   new: { to: 'making', label: 'Start making' },
@@ -89,7 +89,7 @@ export default function Queue() {
                 <span className="queue-token">#{o.token ?? '–'}</span>
                 <div className="queue-who">
                   <b>{who(o)}</b>
-                  <span className="small muted">{mins === 0 ? 'just now' : `${mins} min ago`}{o.source === 'kiosk' ? ' · self-order' : ''}</span>
+                  <span className="small muted">{mins === 0 ? 'just now' : `${mins} min ago`}{o.source && SOURCE_LABEL[o.source] ? ` · ${SOURCE_LABEL[o.source]}` : ''}</span>
                 </div>
                 <span className={'badge prep-' + (o.prep ?? 'new')}>{PREP_LABEL[o.prep ?? 'new']}</span>
               </div>

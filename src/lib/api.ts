@@ -1,4 +1,4 @@
-import type { CreateOrderRequest, Customer, Menu, Order, PaidMethod, PrepStatus, QueueResponse } from '../shared/ordering';
+import type { CreateOrderRequest, Customer, Menu, Order, PaidMethod, PrepStatus, QueueResponse, ShopConfig } from '../shared/ordering';
 
 /** Talks to the Netlify Function at /api. The PIN login token is stored per phone. */
 const BASE = '/api';
@@ -55,6 +55,10 @@ export const api = {
   health: () => req<{ ok: boolean; ownerConfigured: boolean }>('GET', '/health'),
   login: (pin: string) => req<{ token: string }>('POST', '/admin/login', { pin }),
   menu: () => req<Menu>('GET', '/admin/menu'),
+  /** Scan to order: the switch and the secret code in the shop's QR link. */
+  shop: () => req<ShopConfig>('GET', '/admin/shop'),
+  setShopAccepting: (accepting: boolean) => req<ShopConfig>('PUT', '/admin/shop', { accepting }),
+  newShopCode: () => req<ShopConfig>('POST', '/admin/shop/new-code'),
   publishMenu: (menu: Menu) => req<{ ok: boolean; updatedAt: number; items: number }>('PUT', '/admin/menu', menu),
   createOrder: (r: CreateOrderRequest) => req<{ order: OrderWithUpi }>('POST', '/admin/orders', r),
   /** `method`: how it was actually paid – required for pay-later orders. */

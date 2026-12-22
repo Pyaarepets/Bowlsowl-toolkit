@@ -19,3 +19,13 @@
   for = "/index.html"
   [headers.values]
     Cache-Control = "no-cache"
+[[headers]]
+  for = "/order.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# Scan to order: the shop's QR opens /o/<shop code> on the customer's phone
+[[redirects]]
+  from = "/o/*"
+  to = "/order.html"
+  status = 200

@@ -521,3 +521,29 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .insta-card { display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; margin: 4px 0 14px; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #fdf0f6, #f3ecff); text-align: left; }
 .insta-card > div:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .insta-card svg, .insta-card canvas, .insta-card img { flex: none; }
+/* Scan to order (customer's own phone) */
+.upi-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.upi-apps .btn { justify-content: center; padding: 16px 10px; font-size: 1.05rem; text-decoration: none; }
+.upi-apps .btn:last-child { grid-column: 1 / -1; }
+.prep-track { display: flex; list-style: none; padding: 0; margin: 14px 0; width: 100%; counter-reset: s; }
+.prep-track li { flex: 1; position: relative; padding-top: 30px; font-size: 0.9rem; color: var(--muted); }
+.prep-track li::before { counter-increment: s; content: counter(s); position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 24px; height: 24px; line-height: 24px; border-radius: 50%; background: var(--line); color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+.prep-track li::after { content: ''; position: absolute; top: 11px; left: calc(50% + 14px); right: calc(-50% + 14px); height: 2px; background: var(--line); }
+.prep-track li:last-child::after { display: none; }
+.prep-track li.done, .prep-track li.now { color: var(--ink); font-weight: 600; }
+.prep-track li.done::before { content: '✓'; background: var(--green-700); color: #fff; }
+.prep-track li.now::before { background: var(--green-700); color: #fff; box-shadow: 0 0 0 4px rgba(47, 77, 42, 0.18); }
+.prep-track li.done::after { background: var(--green-700); }
+.ready-banner { font-size: 1.1rem; font-weight: 600; }
+.kiosk-thanks .card { margin: 6px 0 10px; }
+.insta-btn { margin-top: 10px; justify-content: center; text-decoration: none; padding: 14px; color: #fff; border: 0; background: linear-gradient(90deg, #f58529, #dd2a7b 55%, #8134af); }
+.my-orders { display: grid; gap: 8px; margin-bottom: 14px; }
+.shop-poster { background: #fff; max-width: 520px; margin: 0 auto; padding: 28px 24px; border-radius: 18px; text-align: center; border: 1px solid var(--line); }
+.shop-poster h1 { font-size: 2.2rem; margin: 10px 0 2px; }
+.shop-poster .qr { margin: 14px auto; }
+.shop-poster p { margin: 6px 0; }
+@media print { .shop-poster { border: 0; max-width: none; } }
+.switch-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.switch-row input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--green-700); }
+.poster-steps { display: inline-block; text-align: left; margin: 4px auto 8px; padding-left: 1.4em; font-size: 1.1rem; line-height: 1.7; }
+.upi-apps .btn.ghost { border: 1px solid var(--line); background: var(--white); }
