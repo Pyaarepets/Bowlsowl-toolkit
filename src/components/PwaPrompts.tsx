@@ -6,7 +6,7 @@ import { Icon } from './Icon';
 /** "New version available" banner – the app only reloads when you tap Update. */
 export function UpdateBanner() {
   const {
-    needRefresh: [needRefresh, setNeedRefresh],
+    needRefresh: [needRefresh],
     offlineReady: [offlineReady, setOfflineReady],
     updateServiceWorker,
   } = useRegisterSW({
@@ -16,6 +16,9 @@ export function UpdateBanner() {
     },
   });
 
+  // "Later" only hides the message: a small button stays so the update can be done any time.
+  const [later, setLater] = useState(false);
+
   // The "ready offline" note is informational: hide it by itself so it never blocks the counter.
   useEffect(() => {
     if (!offlineReady) return;
@@ -23,11 +26,13 @@ export function UpdateBanner() {
     return () => clearTimeout(t);
   }, [offlineReady, setOfflineReady]);
 
+  if (needRefresh && later)
+    return <button className="update-pill" onClick={() => updateServiceWorker(true)}>⟳ Update ready</button>;
   if (needRefresh)
     return (
       <div className="toast" role="status">
         <span>A new version of Bowl Sowl is available.</span>
-        <button className="btn sm" onClick={() => setNeedRefresh(false)}>Later</button>
+        <button className="btn sm" onClick={() => setLater(true)}>Later</button>
         <button className="btn sm primary" onClick={() => updateServiceWorker(true)}>Update</button>
       </div>
     );
