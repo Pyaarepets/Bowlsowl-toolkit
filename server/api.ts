@@ -101,7 +101,7 @@ async function leaveQueue(kv: KV, o: Order) {
 
 async function notifyNewSelfOrder(kv: KV, env: Env, o: Order) {
   await notifyOwner(kv, env, {
-    title: `${o.source === 'qr' ? '📱 QR order' : '🧾 Self-order'} #${o.token} – ${o.method === 'cash' ? 'collect cash' : o.method === 'later' ? 'pays at pickup' : 'check UPI payment'} ${fmtMoney(o.total)}`,
+    title: `${o.source === 'qr' ? '🌐 Online order' : '🧾 Self-order'} #${o.token} – ${o.method === 'cash' ? 'collect cash' : o.method === 'later' ? 'pays at pickup' : 'check UPI payment'} ${fmtMoney(o.total)}`,
     body: `${o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}${o.note ? ` · Note: ${o.note}` : ''}`,
     tag: o.id,
     url: '#/queue',

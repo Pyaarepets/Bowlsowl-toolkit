@@ -7,7 +7,7 @@ import { go } from '../lib/route';
 import { OrderNotes } from '../components/OrderNotes';
 import { DiscountBox, NO_DISCOUNT, type DiscountValue } from '../components/DiscountBox';
 import { refreshQueue, useQueue } from '../lib/useQueue';
-import { MAX_QTY, cashChange, discountTotal, matchCustomers, cashSuggestions, normalizePhone, receiptItemName, receiptText, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
+import { MAX_QTY, cashChange, discountTotal, isOnline, matchCustomers, cashSuggestions, normalizePhone, receiptItemName, receiptText, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
 
 type Step = 'items' | 'customer' | 'cash' | 'qr' | 'done';
 
@@ -37,7 +37,9 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
   const [busy, setBusy] = useState(false);
   const [given, setGiven] = useState('');
   const [note, setNote] = useState('');
-  const queue = useQueue(60000, false);
+  // Check for new orders every 30 s on the counter, so online orders show up quickly.
+  const queue = useQueue(30000);
+  const onlineOpen = queue.open.filter(isOnline).length;
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState<Customer[]>([]);
   const [lookIn, setLookIn] = useState<'phone' | 'name' | null>(null);
@@ -317,6 +319,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
         <div><h1>Counter</h1><div className="sub">Tap items, then take the customer's number</div></div>
         <div className="actions">
           <a className="btn sm" href="#/queue">📋 Queue{queue.open.length ? ` (${queue.open.length})` : ''}</a>
+          <a className={'btn sm online-btn' + (onlineOpen ? ' has' : '')} href="#/queue/online">🌐 Online{onlineOpen ? ` (${onlineOpen})` : ''}</a>
           <button className="btn sm" onClick={() => { loadMenu(); loadPending(); refreshQueue(); }}>↻ Refresh</button>
         </div>
       </div>

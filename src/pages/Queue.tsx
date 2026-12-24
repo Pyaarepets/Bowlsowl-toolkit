@@ -4,7 +4,7 @@ import { Modal } from '../components/ui';
 import { ApiError, api, type OrderWithUpi } from '../lib/api';
 import { Decimal, money } from '../lib/decimal';
 import { applyOrder, minutesWaiting, refreshQueue, useQueue } from '../lib/useQueue';
-import { PREP_LABEL, QUEUE_LATE_MINUTES, SOURCE_LABEL, discountTotal, paymentLabel, type Order, type PaidMethod, type PrepStatus } from '../shared/ordering';
+import { PREP_LABEL, QUEUE_LATE_MINUTES, SOURCE_LABEL, discountTotal, isOnline, paymentLabel, type Order, type PaidMethod, type PrepStatus } from '../shared/ordering';
 import { DiscountBox, NO_DISCOUNT, type DiscountValue } from '../components/DiscountBox';
 
 const NEXT: Record<Exclude<PrepStatus, 'done'>, { to: PrepStatus; label: string }> = {
@@ -16,8 +16,14 @@ const NEXT: Record<Exclude<PrepStatus, 'done'>, { to: PrepStatus; label: string 
 const who = (o: Order) => o.customer.name || (o.customer.phone ? o.customer.phone : 'Walk-in');
 
 /** Kitchen to-do list: every order until it is handed over, oldest first, with notes. */
-export default function Queue() {
-  const q = useQueue(15000);
+export type QueueTab = 'all' | 'counter' | 'online';
+
+export default function Queue({ tab = 'all' }: { tab?: QueueTab }) {
+  const all = useQueue(15000);
+  // Tabs: counter orders vs online orders (from the customer's own phone)
+  const pick = (l: OrderWithUpi[]) => (tab === 'all' ? l : l.filter((o) => isOnline(o) === (tab === 'online')));
+  const q = { ...all, open: pick(all.open), done: pick(all.done) };
+  const onlineCount = all.open.filter(isOnline).length;
   const [, setNow] = useState(0);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
   const [busy, setBusy] = useState('');
@@ -93,10 +99,15 @@ export default function Queue() {
           <a className="btn sm primary" href="#/counter">+ New order</a>
         </div>
       </div>
+      <div className="queue-tabs" role="tablist">
+        <a role="tab" aria-selected={tab === 'all'} className={tab === 'all' ? 'on' : ''} href="#/queue">All ({all.open.length})</a>
+        <a role="tab" aria-selected={tab === 'counter'} className={tab === 'counter' ? 'on' : ''} href="#/queue/counter">Counter ({all.open.length - onlineCount})</a>
+        <a role="tab" aria-selected={tab === 'online'} className={'online' + (tab === 'online' ? ' on' : '') + (onlineCount ? ' has' : '')} href="#/queue/online">🌐 Online ({onlineCount})</a>
+      </div>
       {err && <div className="alert error">{err}</div>}
       {q.error && !q.loadedAt && <div className="alert error">{q.error}</div>}
       {!q.loadedAt && !q.error && <div className="empty">Loading orders…</div>}
-      {q.loadedAt > 0 && !q.open.length && <div className="card empty"><h3>Nothing waiting 🎉</h3><p>New orders from the counter and Customer Mode appear here.</p></div>}
+      {q.loadedAt > 0 && !q.open.length && <div className="card empty"><h3>Nothing waiting 🎉</h3><p>{tab === 'online' ? 'Orders customers place from their phone (Scan to order) appear here.' : 'New orders appear here.'}</p></div>}
 
       <div className="queue-list">
         {q.open.map((o) => {
@@ -105,7 +116,8 @@ export default function Queue() {
           const nx = NEXT[(o.prep ?? 'new') as Exclude<PrepStatus, 'done'>];
           const label = nx.to !== 'done' ? nx.label : o.status === 'paid' ? `✓ Handed over · paid ${o.method === 'cash' ? 'cash' : 'online'}` : o.method === 'cash' ? `Collect ${money(new Decimal(o.total))} & hand over` : o.method === 'later' ? 'Collect payment & hand over' : 'Check UPI & hand over';
           return (
-            <div key={o.id} className={'queue-card' + (late ? ' late' : '') + (o.prep === 'ready' ? ' ready' : '')} data-testid="queue-card">
+            <div key={o.id} className={'queue-card' + (late ? ' late' : '') + (o.prep === 'ready' ? ' ready' : '') + (isOnline(o) ? ' online' : '')} data-testid="queue-card">
+              {isOnline(o) && <div className="online-tag">🌐 ONLINE ORDER</div>}
               <div className="queue-top">
                 <span className="queue-token">#{o.token ?? '–'}</span>
                 <div className="queue-who">

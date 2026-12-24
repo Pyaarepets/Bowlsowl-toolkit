@@ -82,7 +82,9 @@ export const PREP_STEPS: PrepStatus[] = ['new', 'making', 'ready', 'done'];
 export const PREP_LABEL: Record<PrepStatus, string> = { new: 'New', making: 'Making', ready: 'Ready', done: 'Done' };
 /** Where the order was placed: by staff at the counter, on the self-order screen (kiosk), or on the customer's own phone (qr). */
 export type OrderSource = 'counter' | 'kiosk' | 'qr';
-export const SOURCE_LABEL: Record<OrderSource, string> = { counter: '', kiosk: 'self-order', qr: 'QR order' };
+export const SOURCE_LABEL: Record<OrderSource, string> = { counter: '', kiosk: 'self-order', qr: 'online order' };
+/** Orders placed online from the customer's own phone (Scan to order). */
+export const isOnline = (o: { source?: OrderSource }) => o.source === 'qr';
 /** Orders older than this (minutes) are highlighted in the queue. */
 export const QUEUE_LATE_MINUTES = 10;
 

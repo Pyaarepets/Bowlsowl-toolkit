@@ -556,3 +556,11 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .discount-row > .small { padding-bottom: 10px; }
 .discount-line .v, .discount-line span { color: var(--down); }
 .discount-tag { color: var(--down); font-weight: 600; }
+/* Online orders (Scan to order) stand out from counter orders */
+.queue-tabs { display: flex; gap: 6px; margin: 0 0 12px; overflow-x: auto; }
+.queue-tabs a { flex: none; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--white); color: var(--ink); text-decoration: none; font-size: 0.9rem; font-weight: 600; }
+.queue-tabs a.on { background: var(--green-700); border-color: var(--green-700); color: #fff; }
+.queue-tabs a.online.has:not(.on) { background: #e8f0fe; border-color: #8fb0ee; color: #1f4fa8; }
+.queue-card.online { border-color: #8fb0ee; box-shadow: inset 4px 0 0 #2f6fdb, var(--shadow); }
+.online-tag { display: inline-block; margin: -2px 0 8px; padding: 3px 10px; border-radius: 999px; background: #2f6fdb; color: #fff; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; }
+.online-btn.has { background: #2f6fdb; border-color: #2f6fdb; color: #fff; }

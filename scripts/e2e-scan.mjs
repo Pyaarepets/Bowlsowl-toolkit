@@ -114,12 +114,33 @@ ok(/^#\d+$/.test(tok) && (await status.innerText()).includes("We're checking you
 ok((await cust.getByRole('link', { name: /Follow us on Instagram/ }).getAttribute('href')) === 'https://instagram.com/bowlsowl.in', '"Follow us on Instagram" button opens instagram.com/bowlsowl.in');
 await shot(cust, 'scan-status-received');
 
-// ---------- Owner: queue ----------
-await owner.goto(BASE + '#/queue');
+// ---------- Owner: a counter order too, then the Online tab ----------
+await owner.goto(BASE + '#/counter');
+await owner.getByRole('button', { name: 'Add Classic PB Overnight Oats' }).click();
+await owner.locator('.pos-cart .btn.primary').click();
+await owner.getByRole('button', { name: 'No number (walk-in)' }).click();
+await owner.getByRole('button', { name: /Pay later/ }).click();
+await owner.getByLabel('Order number').waitFor();
+await owner.getByRole('button', { name: '+ New order' }).click();
+const onlineBtn = owner.getByRole('link', { name: /🌐 Online/ });
+await owner.getByRole('link', { name: '🌐 Online (1)' }).waitFor();
+ok(await onlineBtn.evaluate((e) => e.classList.contains('has')), 'Counter screen: "🌐 Online (1)" button next to Queue, highlighted');
+await shot(owner, 'online-counter-btn');
+await onlineBtn.click();
+await owner.getByRole('tab', { name: '🌐 Online (1)' }).waitFor();
+ok((await owner.getByRole('tab', { name: 'All (2)' }).count()) === 1 && (await owner.getByRole('tab', { name: 'Counter (1)' }).count()) === 1, 'Queue tabs: All (2) · Counter (1) · 🌐 Online (1)');
+ok((await owner.getByTestId('queue-card').count()) === 1, 'Online tab shows only the online order');
+await owner.getByRole('tab', { name: 'Counter (1)' }).click();
+await owner.getByTestId('queue-card').filter({ hasText: 'Walk-in' }).waitFor();
+ok((await owner.getByTestId('queue-card').count()) === 1 && !(await owner.getByText('🌐 ONLINE ORDER').count()), 'Counter tab shows only the counter order');
+await owner.getByRole('tab', { name: 'All (2)' }).click();
+await owner.getByTestId('queue-card').nth(1).waitFor();
+await shot(owner, 'online-queue-all');
+await owner.goto(BASE + '#/queue/online');
 const qc = owner.getByTestId('queue-card').filter({ hasText: tok });
 await qc.waitFor();
 const qt = await qc.innerText();
-ok(qt.includes('QR order') && qt.includes('Aman') && qt.includes('Customer says paid – check UPI') && qt.includes('Less sweet'), 'queue: "QR order · Aman · Customer says paid – check UPI · Less sweet"');
+ok(qt.includes('🌐 ONLINE ORDER') && qt.includes('Aman') && qt.includes('Customer says paid – check UPI') && qt.includes('Less sweet'), 'queue: "🌐 ONLINE ORDER · Aman · Customer says paid – check UPI · Less sweet"');
 await shot(owner, 'scan-queue');
 await qc.getByRole('button', { name: 'Start making' }).click();
 await status.getByText('Making').waitFor();
