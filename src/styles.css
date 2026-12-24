@@ -564,3 +564,6 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .queue-card.online { border-color: #8fb0ee; box-shadow: inset 4px 0 0 #2f6fdb, var(--shadow); }
 .online-tag { display: inline-block; margin: -2px 0 8px; padding: 3px 10px; border-radius: 999px; background: #2f6fdb; color: #fff; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; }
 .online-btn.has { background: #2f6fdb; border-color: #2f6fdb; color: #fff; }
+.queue-timer { flex: none; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.05rem; padding: 4px 9px; border-radius: 10px; background: var(--green-50); color: var(--green-700); }
+.queue-timer.late { background: var(--red-bg); color: var(--red); }
+.badge.took { background: var(--green-50); color: var(--green-700); font-variant-numeric: tabular-nums; }

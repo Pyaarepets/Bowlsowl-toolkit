@@ -504,3 +504,22 @@ describe('discounts', () => {
     expect([s.subtotal, s.discount, s.total, s.discountNote]).toEqual(['79.00', '4.00', '75.00', 'Late 4 min']);
   });
 });
+
+describe('order timer', () => {
+  it('fmtDuration and time taken from arrival to hand-over (undo clears it)', async () => {
+    const { fmtDuration, timeTaken } = await import('../src/shared/ordering');
+    expect(fmtDuration(0)).toBe('0:00');
+    expect(fmtDuration(247_000)).toBe('4:07');
+    expect(fmtDuration(3_725_000)).toBe('1:02:05');
+    const o = (await order({ method: 'cash' })).data.order;
+    clock += 5 * 60000;
+    await call('POST', `/admin/orders/${o.id}/prep`, { prep: 'ready' }, T);
+    clock += 7 * 60000 + 34000;
+    const d = (await call('POST', `/admin/orders/${o.id}/prep`, { prep: 'done' }, T)).data.order;
+    expect(d.doneAt).toBe(clock);
+    expect(fmtDuration(timeTaken(d)!)).toBe('12:34');
+    const u = (await call('POST', `/admin/orders/${o.id}/prep`, { prep: 'ready' }, T)).data.order;
+    expect(u.doneAt).toBeUndefined();
+    expect(timeTaken(u)).toBeNull();
+  });
+});

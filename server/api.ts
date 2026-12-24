@@ -497,6 +497,8 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       const wasAt = o.prepAt ?? now;
       o.prep = prep;
       o.prepAt = now;
+      if (prep === 'done') o.doneAt = now;
+      else delete o.doneAt;
       o.updatedAt = now;
       await kv.set(orderKey(o.id), o);
       if (prep === 'done') {

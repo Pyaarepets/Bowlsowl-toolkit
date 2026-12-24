@@ -4,7 +4,7 @@ import { Modal } from '../components/ui';
 import { ApiError, api, type OrderWithUpi } from '../lib/api';
 import { Decimal, money } from '../lib/decimal';
 import { applyOrder, minutesWaiting, refreshQueue, useQueue } from '../lib/useQueue';
-import { PREP_LABEL, QUEUE_LATE_MINUTES, SOURCE_LABEL, discountTotal, isOnline, paymentLabel, type Order, type PaidMethod, type PrepStatus } from '../shared/ordering';
+import { PREP_LABEL, QUEUE_LATE_MINUTES, SOURCE_LABEL, discountTotal, fmtDuration, isOnline, timeTaken, paymentLabel, type Order, type PaidMethod, type PrepStatus } from '../shared/ordering';
 import { DiscountBox, NO_DISCOUNT, type DiscountValue } from '../components/DiscountBox';
 
 const NEXT: Record<Exclude<PrepStatus, 'done'>, { to: PrepStatus; label: string }> = {
@@ -25,7 +25,7 @@ export default function Queue({ tab = 'all' }: { tab?: QueueTab }) {
   const q = { ...all, open: pick(all.open), done: pick(all.done) };
   const onlineCount = all.open.filter(isOnline).length;
   const [, setNow] = useState(0);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []); // live ⏱ timers
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [qr, setQr] = useState<OrderWithUpi | null>(null);
@@ -86,6 +86,8 @@ export default function Queue({ tab = 'all' }: { tab?: QueueTab }) {
     if (confirm(`Cancel unpaid order #${o.token} (${money(new Decimal(o.total))})?`)) run(o, () => api.cancel(o.id));
   };
 
+  const taken = q.done.map(timeTaken).filter((t): t is number => t !== null);
+  const avgTaken = taken.length ? Math.round(taken.reduce((a, t) => a + t, 0) / taken.length) : null;
   const unpaid = q.open.filter((o) => o.status === 'awaiting_payment').length;
   return (
     <>
@@ -122,8 +124,9 @@ export default function Queue({ tab = 'all' }: { tab?: QueueTab }) {
                 <span className="queue-token">#{o.token ?? '–'}</span>
                 <div className="queue-who">
                   <b>{who(o)}</b>
-                  <span className="small muted">{mins === 0 ? 'just now' : `${mins} min ago`}{o.source && SOURCE_LABEL[o.source] ? ` · ${SOURCE_LABEL[o.source]}` : ''}</span>
+                  <span className="small muted">{new Date(o.createdAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}{o.source && SOURCE_LABEL[o.source] ? ` · ${SOURCE_LABEL[o.source]}` : ''}</span>
                 </div>
+                <span className={'queue-timer' + (late ? ' late' : '')} aria-label="Time since the order came in">⏱ {fmtDuration(Date.now() + q.skew - o.createdAt)}</span>
                 <span className={'badge prep-' + (o.prep ?? 'new')}>{PREP_LABEL[o.prep ?? 'new']}</span>
               </div>
               <ul className="queue-items">
@@ -155,11 +158,15 @@ export default function Queue({ tab = 'all' }: { tab?: QueueTab }) {
 
       {q.done.length > 0 && (
         <div className="card" style={{ marginTop: 16 }}>
-          <button className="btn ghost sm" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone}>{showDone ? '▾' : '▸'} Handed over today ({q.done.length})</button>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <button className="btn ghost sm" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone}>{showDone ? '▾' : '▸'} Handed over today ({q.done.length})</button>
+            {avgTaken !== null && <span className="small" data-testid="avg-time">Average time: <b>{fmtDuration(avgTaken)}</b> per order</span>}
+          </div>
           {showDone && q.done.map((o) => (
             <div key={o.id} className="queue-done-row">
               <b>#{o.token}</b>
               <span>{who(o)} · {o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}</span>
+              {timeTaken(o) !== null && <span className="badge took" aria-label="Time taken">⏱ took {fmtDuration(timeTaken(o)!)}</span>}
               {o.status === 'awaiting_payment' && <span className="badge amber">{paymentLabel(o)}</span>}
               <span className="spacer" />
               {o.status === 'awaiting_payment' && payButtons(o)}

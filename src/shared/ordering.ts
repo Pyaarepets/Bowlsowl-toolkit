@@ -124,6 +124,8 @@ export interface Order {
   /** Cash orders: amount the customer gave and the change returned (₹). */
   cashGiven?: string;
   change?: string;
+  /** When it was handed over (prep → done). Time taken = doneAt − createdAt. */
+  doneAt?: number;
   /** Discount given by staff (₹, e.g. "12.00") – `total` is already after it; `subtotal` is before. */
   discount?: string;
   discountNote?: string;
@@ -159,6 +161,20 @@ export interface CreateOrderRequest {
   discountNote?: string;
   /** 'kiosk' = placed by the customer on the self-order screen (payment is then checked by staff). */
   source?: OrderSource;
+}
+
+/** Time as m:ss, or h:mm:ss from one hour ("4:07", "1:02:05"). */
+export function fmtDuration(ms: number): string {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  const ss = String(s).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+/** How long an order took from arrival to hand-over (ms), or null if not handed over. */
+export function timeTaken(o: Pick<Order, 'createdAt' | 'prep' | 'doneAt' | 'prepAt'>): number | null {
+  if (o.prep !== 'done') return null;
+  const end = o.doneAt ?? o.prepAt;
+  return end ? Math.max(0, end - o.createdAt) : null;
 }
 
 /* ---------------- Discounts ---------------- */
