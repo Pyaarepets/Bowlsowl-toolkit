@@ -193,6 +193,8 @@ export default function OrderApp() {
             {pay}
             <div className="card" style={{ width: '100%', boxSizing: 'border-box', textAlign: 'left' }}>
               {order.items.map((l, i) => <div key={i} className="kv"><span>{l.qty} × {l.name}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
+              {order.discount && <div className="kv discount-line"><span>Discount{order.discountNote ? ` (${order.discountNote})` : ''}</span><span className="v">− {money(new Decimal(order.discount))}</span></div>}
+              {order.discount && <div className="kv big"><span>Total</span><span className="v">{money(new Decimal(order.total))}</span></div>}
               {order.note && <div className="small muted">📝 {order.note}</div>}
             </div>
             {order.prep !== 'done' && <p className="small muted">This page updates by itself – keep it open.</p>}

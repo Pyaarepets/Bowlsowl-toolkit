@@ -28,6 +28,12 @@ function Receipt({ o, onClose }: { o: Order; onClose: () => void }) {
         <div className="kv"><span>Customer</span><span>{[o.customer.name, o.customer.phone].filter(Boolean).join(' · ') || 'Walk-in'}{o.visitNo ? ` · visit #${o.visitNo}` : ''}</span></div>
         <div className="section-title">Items</div>
         {o.items.map((l) => <div key={l.id} className="kv"><span>{l.qty} × {receiptItemName(l, names)} @ {money(new Decimal(l.price))}</span><span className="v">{money(new Decimal(l.lineTotal))}</span></div>)}
+        {o.discount && o.subtotal && (
+          <>
+            <div className="kv"><span>Subtotal</span><span className="v">{money(new Decimal(o.subtotal))}</span></div>
+            <div className="kv"><span>Discount{o.discountNote ? ` (${o.discountNote})` : ''}</span><span className="v">− {money(new Decimal(o.discount))}</span></div>
+          </>
+        )}
         <div className="kv big"><span>Total</span><span className="v">{money(new Decimal(o.total))}</span></div>
         <div className="kv"><span>Payment</span><span>{o.method === 'cash' ? 'Cash' : o.method === 'later' ? 'Pay at pickup' : `UPI to ${o.upiId}`} · {o.status === "awaiting_payment" ? paymentLabel(o) : STATUS_LABEL[o.status]}</span></div>
         <p className="small muted" style={{ textAlign: 'center' }}>Healthy Khao ❤️ Mood Banao 😋</p>
@@ -125,8 +131,8 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
 
   const exportOrders = () =>
     download(`bowl-sowl-orders-${month}.csv`, toCsv([
-      ['Order', 'Date', 'Status', 'Payment', 'Customer mobile', 'Customer name', 'Visit no.', 'Items', 'Total (₹)'],
-      ...orders.map((o) => [o.id, new Date(o.paidAt ?? o.createdAt).toISOString(), STATUS_LABEL[o.status], o.method.toUpperCase(), o.customer.phone, o.customer.name, o.visitNo, o.items.map((l) => `${l.qty}x ${l.name}`).join('; '), o.total]),
+      ['Order', 'Date', 'Status', 'Payment', 'Customer mobile', 'Customer name', 'Visit no.', 'Items', 'Subtotal (₹)', 'Discount (₹)', 'Discount reason', 'Total (₹)'],
+      ...orders.map((o) => [o.id, new Date(o.paidAt ?? o.createdAt).toISOString(), STATUS_LABEL[o.status], o.method.toUpperCase(), o.customer.phone, o.customer.name, o.visitNo, o.items.map((l) => `${l.qty}x ${l.name}`).join('; '), o.subtotal ?? o.total, o.discount ?? '0.00', o.discountNote ?? '', o.total]),
     ]));
   const exportCustomers = () =>
     download(`bowl-sowl-customers-${today()}.csv`, toCsv([
@@ -240,7 +246,7 @@ export default function Sales({ data, server }: { data: AppData; server: ServerS
                             {o.customer.phone && <a href={`tel:+91${o.customer.phone}`}>{o.customer.phone}</a>}
                             {o.visitNo ? <span className={'badge' + (o.visitNo === 1 ? '' : ' green')}>{o.visitNo === 1 ? 'new' : `visit #${o.visitNo}`}</span> : null}
                           </div>
-                          <b className="order-row-total">{money(new Decimal(o.total))}</b>
+                          <b className="order-row-total">{money(new Decimal(o.total))}{o.discount && <small className="discount-tag" style={{ display: 'block', fontSize: '0.75rem' }}>🏷️ −{money(new Decimal(o.discount))}</small>}</b>
                         </div>
                         <div className="order-row-items">{o.items.map((l) => `${l.qty}× ${l.name}`).join(', ')}</div>
                         {o.note && <div className="order-row-note">📝 {o.note}</div>}

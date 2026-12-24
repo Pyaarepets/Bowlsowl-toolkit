@@ -549,3 +549,10 @@ main { padding-bottom: calc(96px + var(--host-overlay)); }
 .upi-apps .btn.ghost { border: 1px solid var(--line); background: var(--white); }
 .update-pill { position: fixed; z-index: 60; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); border: 0; border-radius: 999px; padding: 9px 14px; background: var(--green-700); color: #fff; font: 600 0.85rem var(--sans); box-shadow: var(--shadow); cursor: pointer; }
 @media print { .update-pill { display: none; } }
+.discount-add { margin-top: 8px; }
+.discount-box { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--amber-bg); border: 1px dashed #e2bf6d; }
+.discount-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 8px; }
+.discount-row .field { flex: 1; min-width: 120px; margin: 0; }
+.discount-row > .small { padding-bottom: 10px; }
+.discount-line .v, .discount-line span { color: var(--down); }
+.discount-tag { color: var(--down); font-weight: 600; }

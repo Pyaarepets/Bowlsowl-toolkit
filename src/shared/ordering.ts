@@ -3,6 +3,8 @@
  * Staff take orders at the counter; customers are identified by mobile number.
  */
 
+import Decimal from 'decimal.js';
+
 export interface MenuItem {
   id: string; // recipe id
   name: string;
@@ -120,6 +122,10 @@ export interface Order {
   /** Cash orders: amount the customer gave and the change returned (₹). */
   cashGiven?: string;
   change?: string;
+  /** Discount given by staff (₹, e.g. "12.00") – `total` is already after it; `subtotal` is before. */
+  discount?: string;
+  discountNote?: string;
+  subtotal?: string;
   /** QR orders: secret for the customer's status page (never shown to anyone else). */
   viewKey?: string;
   /** QR orders: when the customer tapped "I have paid" – staff still check the UPI app. */
@@ -146,8 +152,30 @@ export interface CreateOrderRequest {
   note?: string;
   /** Cash handed over by the customer (₹), to work out the change. Optional. */
   cashGiven?: string;
+  /** Discount in ₹ (staff only – ignored on self-orders), with an optional reason ("Late 12 min"). */
+  discount?: string;
+  discountNote?: string;
   /** 'kiosk' = placed by the customer on the self-order screen (payment is then checked by staff). */
   source?: OrderSource;
+}
+
+/* ---------------- Discounts ---------------- */
+
+/** Late-delivery discount: ₹ per minute late (the owner's promise to customers). */
+export const LATE_RUPEES_PER_MINUTE = 1;
+
+/**
+ * Final amount after a discount, in exact decimals. Empty / 0 = no discount.
+ * The discount must be less than the bill (a free order is not a payment).
+ */
+export function discountTotal(subtotal: string, discount: string | undefined | null): { discount: string; total: string } | { error: string } {
+  const d = String(discount ?? '').trim();
+  const sub = new Decimal(subtotal);
+  if (!d || /^0+(\.0{1,2})?$/.test(d)) return { discount: '0.00', total: sub.toFixed(2) };
+  if (!/^\d+(\.\d{1,2})?$/.test(d)) return { error: 'Enter the discount in rupees, e.g. 12' };
+  const dec = new Decimal(d);
+  if (dec.gte(sub)) return { error: `The discount must be less than the bill (${'₹' + sub.toFixed(2)})` };
+  return { discount: dec.toFixed(2), total: sub.minus(dec).toFixed(2) };
 }
 
 /* ---------------- Scan to order (customer's own phone) ---------------- */
@@ -179,6 +207,9 @@ export interface PublicOrder {
   items: { name: string; qty: number; lineTotal: string }[];
   note?: string;
   saysPaidAt?: number;
+  subtotal?: string;
+  discount?: string;
+  discountNote?: string;
   upiUri?: string;
   upiId: string;
   payeeName: string;
@@ -325,6 +356,7 @@ export function receiptText(o: Order, names?: Map<string, string>): string {
     '',
     lines,
     '',
+    ...(o.discount && o.subtotal ? [`Subtotal: ₹${o.subtotal}`, `Discount${o.discountNote ? ` (${o.discountNote})` : ''}: −₹${o.discount}`] : []),
     `Total (${count} item${count === 1 ? '' : 's'}): ₹${o.total} (${o.status !== 'paid' && o.method === 'later' ? 'Payment pending' : o.method === 'cash' ? 'Cash' : 'UPI'})`,
     ...(o.cashGiven ? [`Cash given ₹${o.cashGiven} · Change ₹${o.change}`] : []),
     'Healthy Khao ❤️ Mood Banao 😋',

@@ -445,3 +445,62 @@ describe('scan to order (customer phone)', () => {
     expect((await qr(next.code)).data.code).toBe('CLOSED');
   });
 });
+
+describe('discounts', () => {
+  it('discountTotal: exact decimals, must be less than the bill', async () => {
+    const { discountTotal } = await import('../src/shared/ordering');
+    expect(discountTotal('257.50', '12')).toEqual({ discount: '12.00', total: '245.50' });
+    expect(discountTotal('0.30', '0.10')).toEqual({ discount: '0.10', total: '0.20' }); // no 0.19999…
+    expect(discountTotal('257.50', '')).toEqual({ discount: '0.00', total: '257.50' });
+    expect(discountTotal('257.50', '0')).toEqual({ discount: '0.00', total: '257.50' });
+    expect('error' in discountTotal('257.50', '257.50')).toBe(true);
+    expect('error' in discountTotal('257.50', '-5')).toBe(true);
+    expect('error' in discountTotal('257.50', '1.234')).toBe(true);
+  });
+
+  it('counter order with a discount: QR, cash change, totals and receipt use the final amount', async () => {
+    const o = (await order({ discount: '12', discountNote: 'Late 12 min' })).data.order;
+    expect(o.subtotal).toBe('257.50');
+    expect(o.discount).toBe('12.00');
+    expect(o.total).toBe('245.50');
+    expect(o.upiUri).toContain('am=245.50');
+    expect(receiptText(o)).toContain('Subtotal: ₹257.50');
+    expect(receiptText(o)).toContain('Discount (Late 12 min): −₹12.00');
+    expect(receiptText(o)).toContain('₹245.50 (UPI)');
+    const c = (await order({ method: 'cash', discount: '7.50', cashGiven: '300' })).data.order;
+    expect(c.total).toBe('250.00');
+    expect(c.change).toBe('50.00');
+    expect((await order({ discount: '300' })).data.code).toBe('DISCOUNT');
+    // revenue counts what was received
+    await call('POST', `/admin/orders/${o.id}/paid`, {}, T);
+    const [d] = (await call('GET', '/admin/finance/days?from=2026-12-01&to=2026-12-01', undefined, T)).data.days;
+    expect(d.upi.amount).toBe('245.50');
+    expect(d.cash.amount).toBe('250.00');
+    expect((await call('GET', '/admin/customers/9876543210', undefined, T)).data.customer.spent).toBe('495.50');
+  });
+
+  it('discount at hand-over on an unpaid order; change or remove it; not after payment', async () => {
+    const o = (await order({ method: 'later' })).data.order;
+    let r = (await call('POST', `/admin/orders/${o.id}/discount`, { discount: '15', note: 'Late 15 min' }, T)).data.order;
+    expect([r.subtotal, r.discount, r.total, r.discountNote]).toEqual(['257.50', '15.00', '242.50', 'Late 15 min']);
+    expect(r.upiUri).toContain('am=242.50');
+    r = (await call('POST', `/admin/orders/${o.id}/discount`, { discount: '20' }, T)).data.order; // changed, still from the original bill
+    expect([r.subtotal, r.total]).toEqual(['257.50', '237.50']);
+    r = (await call('POST', `/admin/orders/${o.id}/discount`, { discount: '0' }, T)).data.order;
+    expect(r.total).toBe('257.50');
+    expect(r.discount).toBeUndefined();
+    await call('POST', `/admin/orders/${o.id}/paid`, { method: 'cash' }, T);
+    expect((await call('POST', `/admin/orders/${o.id}/discount`, { discount: '5' }, T)).status).toBe(409);
+  });
+
+  it('customers cannot give themselves a discount (kiosk / QR); the status page shows a staff discount', async () => {
+    expect((await order({ source: 'kiosk', discount: '50' })).data.order.total).toBe('257.50');
+    const code = (await call('GET', '/admin/shop', undefined, T)).data.code;
+    await call('PUT', '/admin/shop', { accepting: true }, T);
+    const q = (await call('POST', `/shop/${code}/orders`, { items: [{ id: 'pb', qty: 1 }], phone: '9876543210', method: 'later', discount: '50' })).data;
+    expect(q.order.total).toBe('79.00');
+    await call('POST', `/admin/orders/${q.order.id}/discount`, { discount: '4', note: 'Late 4 min' }, T);
+    const s = (await call('GET', `/shop/orders/${q.order.id}?k=${q.key}`)).data.order;
+    expect([s.subtotal, s.discount, s.total, s.discountNote]).toEqual(['79.00', '4.00', '75.00', 'Late 4 min']);
+  });
+});

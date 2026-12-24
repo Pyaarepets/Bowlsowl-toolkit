@@ -4,7 +4,8 @@ import { Modal } from '../components/ui';
 import { ApiError, api, type OrderWithUpi } from '../lib/api';
 import { Decimal, money } from '../lib/decimal';
 import { applyOrder, minutesWaiting, refreshQueue, useQueue } from '../lib/useQueue';
-import { PREP_LABEL, QUEUE_LATE_MINUTES, SOURCE_LABEL, paymentLabel, type Order, type PaidMethod, type PrepStatus } from '../shared/ordering';
+import { PREP_LABEL, QUEUE_LATE_MINUTES, SOURCE_LABEL, discountTotal, paymentLabel, type Order, type PaidMethod, type PrepStatus } from '../shared/ordering';
+import { DiscountBox, NO_DISCOUNT, type DiscountValue } from '../components/DiscountBox';
 
 const NEXT: Record<Exclude<PrepStatus, 'done'>, { to: PrepStatus; label: string }> = {
   new: { to: 'making', label: 'Start making' },
@@ -24,6 +25,26 @@ export default function Queue() {
   const [qr, setQr] = useState<OrderWithUpi | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [handOver, setHandOver] = useState<OrderWithUpi | null>(null);
+  // Discount on an unpaid order; `back` = reopen the hand-over screen afterwards
+  const [disc, setDisc] = useState<{ o: OrderWithUpi; v: DiscountValue; back: boolean } | null>(null);
+  const openDiscount = (o: OrderWithUpi, back = false) => { setHandOver(null); setDisc({ o, v: o.discount ? { amount: o.discount, note: o.discountNote ?? '' } : NO_DISCOUNT, back }); };
+  const saveDiscount = async () => {
+    if (!disc) return;
+    const { o, v, back } = disc;
+    setBusy(o.id);
+    setErr('');
+    try {
+      const r = await api.discount(o.id, v.amount.trim() || '0', v.note.trim() || undefined);
+      applyOrder(r.order);
+      setDisc(null);
+      if (back) setHandOver(r.order);
+    } catch (e) {
+      setErr((e as ApiError).message);
+    } finally {
+      setBusy('');
+      refreshQueue();
+    }
+  };
 
   const run = async (o: Order, f: () => Promise<{ order: OrderWithUpi }>) => {
     setBusy(o.id);
@@ -100,9 +121,11 @@ export default function Queue() {
               <div className="queue-pay">
                 <span className={'badge ' + (o.status === 'paid' ? 'green' : 'amber')}>{paymentLabel(o)}</span>
                 <b>{money(new Decimal(o.total))}</b>
+                {o.discount && <span className="small discount-tag">🏷️ −{money(new Decimal(o.discount))}{o.discountNote ? ` ${o.discountNote}` : ''}</span>}
                 {o.status === 'awaiting_payment' && (
                   <>
                     <span className="spacer" />
+                    <button className="btn sm ghost" disabled={busy === o.id} onClick={() => openDiscount(o)}>🏷️ Discount</button>
                     {o.method !== 'cash' && o.upiUri && <button className="btn sm" onClick={() => setQr(o)}>Show QR</button>}
                     {payButtons(o)}
                     <button className="btn sm ghost danger" disabled={busy === o.id} onClick={() => cancel(o)}>Cancel</button>
@@ -143,7 +166,9 @@ export default function Queue() {
           ) : (
             <div className="handover upi"><span>📱 UPI payment not confirmed yet</span><b>{money(new Decimal(handOver.total))}</b><small>Check that it arrived in your UPI / BharatPe app</small></div>
           )}
+          {handOver.discount && <div className="small discount-tag" style={{ textAlign: 'center', marginTop: 6 }}>after {money(new Decimal(handOver.discount))} discount{handOver.discountNote ? ` (${handOver.discountNote})` : ''}</div>}
           <div className="handover-btns">
+            <button className="btn ghost" onClick={() => openDiscount(handOver, true)}>🏷️ {handOver.discount ? 'Change discount' : 'Give a discount'}</button>
             {handOver.method === 'later' ? (
               <button className="btn primary" onClick={() => paidAndHandOver(handOver, 'cash')}>💵 Paid cash – hand over</button>
             ) : (
@@ -152,6 +177,13 @@ export default function Queue() {
             {handOver.method !== 'cash' && handOver.upiUri && <button className="btn" onClick={() => { setQr(handOver); setHandOver(null); }}>📱 Show QR to the customer</button>}
             <button className="btn ghost" onClick={() => { const o = handOver; setHandOver(null); step(o, 'done'); }}>Hand over – payment still due</button>
           </div>
+        </Modal>
+      )}
+
+      {disc && (
+        <Modal title={`Discount · #${disc.o.token}`} onClose={() => setDisc(null)} footer={<><button className="btn" onClick={() => setDisc(null)}>Cancel</button><button className="btn primary" disabled={busy === disc.o.id || 'error' in discountTotal(disc.o.subtotal ?? disc.o.total, disc.v.amount)} onClick={saveDiscount}>Save discount</button></>}>
+          <DiscountBox subtotal={disc.o.subtotal ?? disc.o.total} value={disc.v} onChange={(v) => setDisc({ ...disc, v })} startOpen />
+          {err && <div className="alert error" style={{ marginTop: 10 }}>{err}</div>}
         </Modal>
       )}
 

@@ -6,7 +6,7 @@ import { money as fmtMoney } from './format';
 import { handleFinance, statsOnOrder } from './finance';
 import { handleBackup } from './backup';
 import {
-  MAX_LINES, MAX_QTY, PREP_STEPS, buildUpiUri, cashChange, instagramUrl, istDay, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
+  MAX_LINES, MAX_QTY, PREP_STEPS, buildUpiUri, cashChange, discountTotal, instagramUrl, istDay, isValidVpa, monthKey, monthOfOrderId, normalizePhone,
   QR_IP_WINDOW_MS, QR_MAX_OPEN_PER_PHONE, QR_MAX_PER_IP,
   type CreateOrderRequest, type Customer, type OrderSource, type PublicMenu, type PublicOrder, type PublicOrderResponse, type ShopConfig, type Menu, type MenuItem, type Order, type PrepStatus, type QueueResponse,
 } from '../src/shared/ordering';
@@ -204,6 +204,9 @@ async function placeOrder(kv: KV, env: Env, now: number, r: CreateOrderRequest |
     total = total.add(line);
     items.push({ id, name: it.name, ...(it.variant ? { variant: it.variant } : {}), price: it.price, qty, lineTotal: line.toFixed(2) });
   }
+  // Staff discount (counter only – customers can't give themselves one)
+  const dc = src === 'counter' ? discountTotal(total.toFixed(2), r.discount) : { discount: '0.00', total: total.toFixed(2) };
+  if ('error' in dc) return fail(400, dc.error, { code: 'DISCOUNT' });
   // Returning customer: reuse the saved name when staff didn't type one.
   let name = clean(r.name, 60) || undefined;
   // (Not for QR orders: a stranger typing a number must never see the saved name.)
@@ -221,7 +224,9 @@ async function placeOrder(kv: KV, env: Env, now: number, r: CreateOrderRequest |
     prep: 'new',
     prepAt: now,
     customer: { phone, name },
-    items, total: total.toFixed(2), note: clean(r.note, 200) || undefined,
+    items, total: dc.total,
+    ...(dc.discount !== '0.00' ? { subtotal: total.toFixed(2), discount: dc.discount, discountNote: clean(r.discountNote, 60) || undefined } : {}),
+    note: clean(r.note, 200) || undefined,
     upiNote: `${menu.business.name} ${id}`.slice(0, 50), upiId: menu.business.upiId, payeeName: menu.business.name,
   };
   if (pay === 'cash' && !kiosk && r.cashGiven !== undefined && r.cashGiven !== null && String(r.cashGiven).trim() !== '') {
@@ -273,6 +278,7 @@ function publicOrder(o: Order, menu: Menu | null): PublicOrder {
   return {
     id: o.id, token: o.token, createdAt: o.createdAt, status: o.status, prep: o.prep ?? 'new', method: o.method, total: o.total,
     name: o.customer.name, items: o.items.map(({ name, qty, lineTotal }) => ({ name, qty, lineTotal })), note: o.note, saysPaidAt: o.saysPaidAt,
+    ...(o.discount ? { subtotal: o.subtotal, discount: o.discount, discountNote: o.discountNote } : {}),
     ...(u.upiUri ? { upiUri: u.upiUri } : {}), upiId: o.upiId, payeeName: o.payeeName,
     ...(menu?.instagram ? { instagram: menu.instagram } : {}),
   };
@@ -459,6 +465,24 @@ export async function handle(req: Request, kv: KV, env: Env): Promise<Response> 
       if (o.status === 'paid') await statsOnOrder(kv, o, -1);
       if (o.status === 'paid' && o.customer.phone) await rebuildCustomer(kv, o.customer.phone);
       return json(200, { ok: true, id: o.id });
+    }
+
+    // Discount on an unpaid order (e.g. at hand-over: "late 12 min → ₹12 off"). "0" removes it.
+    const discM = path.match(/^\/admin\/orders\/(BS-\d{6}-[A-Z0-9]{4})\/discount$/);
+    if (discM && method === 'POST') {
+      const r = await body<{ discount?: string; note?: string }>();
+      const o = await kv.get<Order>(orderKey(discM[1]));
+      if (!o) return fail(404, 'Order not found');
+      if (o.status !== 'awaiting_payment') return fail(409, o.status === 'paid' ? 'This order is already paid – a discount can only be given before payment.' : 'This order was cancelled');
+      const sub = o.subtotal ?? o.total;
+      const dc = discountTotal(sub, r?.discount);
+      if ('error' in dc) return fail(400, dc.error, { code: 'DISCOUNT' });
+      o.total = dc.total;
+      if (dc.discount === '0.00') { delete o.subtotal; delete o.discount; delete o.discountNote; }
+      else { o.subtotal = sub; o.discount = dc.discount; o.discountNote = clean(r?.note, 60) || undefined; }
+      o.updatedAt = now;
+      await kv.set(orderKey(o.id), o);
+      return json(200, { order: withUpi(o) });
     }
 
     const prepM = path.match(/^\/admin\/orders\/(BS-\d{6}-[A-Z0-9]{4})\/prep$/);

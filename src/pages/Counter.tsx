@@ -5,8 +5,9 @@ import { ApiError, api, type OrderWithUpi } from '../lib/api';
 import { Decimal, money } from '../lib/decimal';
 import { go } from '../lib/route';
 import { OrderNotes } from '../components/OrderNotes';
+import { DiscountBox, NO_DISCOUNT, type DiscountValue } from '../components/DiscountBox';
 import { refreshQueue, useQueue } from '../lib/useQueue';
-import { MAX_QTY, cashChange, matchCustomers, cashSuggestions, normalizePhone, receiptItemName, receiptText, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
+import { MAX_QTY, cashChange, discountTotal, matchCustomers, cashSuggestions, normalizePhone, receiptItemName, receiptText, type Customer, type Menu, type Order, type PaymentMethod } from '../shared/ordering';
 
 type Step = 'items' | 'customer' | 'cash' | 'qr' | 'done';
 
@@ -75,7 +76,12 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
   const menuNames = new Map((menu?.items ?? []).map((i) => [i.id, i.name]));
   const lines = Object.entries(cart).filter(([id]) => byId.has(id)).map(([id, qty]) => ({ item: byId.get(id)!, qty }));
   const count = lines.reduce((a, l) => a + l.qty, 0);
-  const total = lines.reduce((a, l) => a.add(new Decimal(l.item.price).mul(l.qty)), new Decimal(0));
+  const subtotal = lines.reduce((a, l) => a.add(new Decimal(l.item.price).mul(l.qty)), new Decimal(0));
+  const [disc, setDisc] = useState<DiscountValue>(NO_DISCOUNT);
+  const dc = discountTotal(subtotal.toFixed(2), disc.amount);
+  const discBad = 'error' in dc;
+  // Final amount to pay (after any discount): used for the QR, cash change and the order.
+  const total = discBad ? subtotal : new Decimal(dc.total);
   const setQty = (id: string, q: number) => setCart((c) => {
     const n = { ...c };
     if (q <= 0) delete n[id];
@@ -96,7 +102,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
   }, [phone10]);
 
   const reset = () => {
-    setCart({}); setPhone(''); setName(''); setNote(''); setWalkIn(false); setKnown(null); setOrder(null); setErr(''); setGiven(''); setStep('items'); setLookIn(null);
+    setCart({}); setPhone(''); setName(''); setNote(''); setWalkIn(false); setKnown(null); setOrder(null); setErr(''); setGiven(''); setStep('items'); setLookIn(null); setDisc(NO_DISCOUNT);
     loadPending();
     if (forPhone) go('counter');
   };
@@ -108,7 +114,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
     if (method === 'cash' && step !== 'cash') { setGiven(''); setStep('cash'); return; }
     setBusy(true);
     try {
-      const r = await api.createOrder({ items: lines.map((l) => ({ id: l.item.id, qty: l.qty })), phone: walkIn ? undefined : phone10!, name: name.trim() || undefined, note: note.trim() || undefined, method, cashGiven: method === 'cash' && given.trim() ? given.trim() : undefined });
+      const r = await api.createOrder({ items: lines.map((l) => ({ id: l.item.id, qty: l.qty })), phone: walkIn ? undefined : phone10!, name: name.trim() || undefined, note: note.trim() || undefined, method, cashGiven: method === 'cash' && given.trim() ? given.trim() : undefined, ...(!discBad && dc.discount !== '0.00' ? { discount: dc.discount, discountNote: disc.note.trim() || undefined } : {}) });
       setOrder(r.order);
       setStep(method === 'upi' ? 'qr' : 'done');
       refreshQueue();
@@ -177,6 +183,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
       <div className="pos-pay">
         <div className="small muted">Order {order.id}{order.customer.name ? ` · ${order.customer.name}` : ''}</div>
         <div className="pay-amount">{money(new Decimal(order.total))}</div>
+        {order.discount && <div className="small" style={{ color: 'var(--down)' }}>{money(new Decimal(order.subtotal ?? order.total))} − {money(new Decimal(order.discount))} discount{order.discountNote ? ` (${order.discountNote})` : ''}</div>}
         <div className="small" style={{ marginBottom: 10 }}><b>Customer: scan & pay</b> with PhonePe / GPay / Paytm</div>
         <Qr text={order.upiUri} size={280} label={`UPI QR to pay ${order.total} rupees`} />
         <div className="small muted" style={{ marginTop: 8 }}>{order.payeeName} · {order.upiId}</div>
@@ -200,6 +207,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
         <div className="small muted">💵 Cash payment</div>
         <div className="small" style={{ marginTop: 6 }}>Total to pay</div>
         <div className="pay-amount">{money(total)}</div>
+        {!discBad && dc.discount !== '0.00' && <div className="small" style={{ color: 'var(--down)' }}>after {money(new Decimal(dc.discount))} discount{disc.note.trim() ? ` (${disc.note.trim()})` : ''}</div>}
         <label className="field" style={{ width: '100%', marginTop: 10 }}>
           <span>Cash received from customer</span>
           <div className="input-prefix">
@@ -234,6 +242,7 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
         <h1>Order placed</h1>
         {order.token && <div className="token-big" aria-label="Order number">#{order.token}</div>}
         <div className="pay-amount" style={{ fontSize: '2rem' }}>{money(new Decimal(order.total))}</div>
+        {order.discount && <div className="small" style={{ color: 'var(--down)' }}>{money(new Decimal(order.subtotal ?? order.total))} − {money(new Decimal(order.discount))} discount{order.discountNote ? ` (${order.discountNote})` : ''}</div>}
         <div className="small muted">{order.id} · {order.method === 'cash' ? '💵 Cash' : order.method === 'later' ? '🕐 Pays at pickup' : '📱 UPI'}{order.visitNo ? ` · ${order.visitNo === 1 ? 'new customer' : `visit #${order.visitNo}`}` : ''}</div>
         {order.status === 'awaiting_payment' && order.method === 'later' && (
           <div className="alert warn" style={{ marginTop: 10 }}>Payment pending – collect cash or show the QR when you hand it over (Queue).</div>
@@ -255,7 +264,8 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
         <button className="btn ghost sm" onClick={() => setStep('items')}><Icon name="back" size={14} /> Items</button>
         <div className="card" style={{ marginTop: 8 }}>
           {lines.map((l) => <div key={l.item.id} className="kv"><span>{l.qty} × {l.item.name}</span><span className="v">{money(new Decimal(l.item.price).mul(l.qty))}</span></div>)}
-          <div className="kv big"><span>Total</span><span className="v">{money(total)}</span></div>
+          {!disc.amount && <div className="kv big"><span>Total</span><span className="v">{money(total)}</span></div>}
+          <DiscountBox subtotal={subtotal.toFixed(2)} value={disc} onChange={setDisc} />
         </div>
         <div className="card" style={{ marginTop: 12 }}>
           {!walkIn ? (
@@ -294,9 +304,9 @@ export default function Counter({ forPhone }: { forPhone?: string } = {}) {
         </div>
         {err && <div className="alert error" style={{ marginTop: 12 }}>{err}</div>}
         <div className="pos-paybtns">
-          <button className="btn primary" disabled={busy} onClick={() => place('upi')}>📱 UPI QR</button>
-          <button className="btn" disabled={busy} onClick={() => place('cash')}>💵 Cash</button>
-          <button className="btn ghost pay-later" disabled={busy} onClick={() => place('later')}>🕐 Pay later (at pickup)</button>
+          <button className="btn primary" disabled={busy || discBad} onClick={() => place('upi')}>📱 UPI QR</button>
+          <button className="btn" disabled={busy || discBad} onClick={() => place('cash')}>💵 Cash</button>
+          <button className="btn ghost pay-later" disabled={busy || discBad} onClick={() => place('later')}>🕐 Pay later (at pickup)</button>
         </div>
       </div>
     );

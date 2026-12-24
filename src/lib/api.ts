@@ -62,6 +62,8 @@ export const api = {
   publishMenu: (menu: Menu) => req<{ ok: boolean; updatedAt: number; items: number }>('PUT', '/admin/menu', menu),
   createOrder: (r: CreateOrderRequest) => req<{ order: OrderWithUpi }>('POST', '/admin/orders', r),
   /** `method`: how it was actually paid – required for pay-later orders. */
+  /** Discount on an unpaid order ("0" removes it). */
+  discount: (id: string, discount: string, note?: string) => req<{ order: Order & { upiUri?: string } }>('POST', `/admin/orders/${encodeURIComponent(id)}/discount`, { discount, note }),
   markPaid: (id: string, method?: PaidMethod) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/paid`, method ? { method } : {}),
   cancel: (id: string) => req<{ order: Order }>('POST', `/admin/orders/${encodeURIComponent(id)}/cancel`, {}),
   deleteOrder: (id: string) => req<{ ok: boolean; id: string }>('DELETE', `/admin/orders/${encodeURIComponent(id)}`),
